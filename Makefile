@@ -27,3 +27,14 @@ build/catalog: experiments/catalog.cpp experiments/subset.hpp
 .PHONY: check-catalog
 check-catalog: build/catalog
 	node experiments/check-catalog.mjs
+
+.PHONY: matrix
+build/matmul: experiments/matmul.cpp
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+matrix: build/matmul
+	./build/matmul 18 8 ijk > build/matrix.txt
+	diff -u examples/matrix.txt build/matrix.txt
+	node experiments/matrix.mjs > build/matrix.csv
+	diff -u experiments/results/matrix.csv build/matrix.csv
