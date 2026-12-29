@@ -287,8 +287,8 @@ def search_checks(search, count, a, b, large, target, lower, initial, upper, flo
         require(states + bindings == budget, "搜索预算未耗尽")
 
 
-def verify(report, original=None):
-    """Return printable audit details and whether an optimum was verified."""
+def verify_single(report, original=None):
+    """Return notes and the independently justified lower bound (or None)."""
     same("格式版本", report["schema"], "cachescope/1")
     goal = report["goal"]
     require(goal in ("anomaly", "crossing"), "未知的缩减目标")
@@ -318,7 +318,7 @@ def verify(report, original=None):
     e = report["evidence"]
     if large <= small:
         same("非正差不应附证据", e, None)
-        return notes + ["所选容量对没有总量异常。"], False
+        return notes + ["所选容量对没有总量异常。"], None
 
     require(type(e) is dict and lower is not None, "正差必须给出证据和下界")
     indices = range(1, len(pages) + 1)
@@ -334,6 +334,10 @@ def verify(report, original=None):
         require(event == target and e["firstCross"] == len(kept), "未保留原记录首次反超事件")
         notes.append("目标为保留首次反超。两次装入、逐出和重访均在原位，后文的最短性仅针对这一目标。")
     greedy, kind, checked = greedy_checks(e, pages, a, b, lower, target)
+    # The CLI's guided seed keeps every prefix reference that missed on
+    # either side. Count small misses and add large-only misses.
+    start, faults, _ = details(pages[:report["firstCross"]], a, b)
+    same("删除起点长度", e["stats"]["seedLength"], faults + start["explanation"]["gains"])
     length = len(kept)
     initial = lower
     if target and target["smallLoad"] > target["largeLoad"]:
@@ -375,14 +379,165 @@ def verify(report, original=None):
         if len(greedy) < len(pages):
             sub = exhaustive(greedy, a, b, target, e["greedy"]["positions"])
             notes.append(f"只在贪心结果中重选，穷举得最短 {min(sub)} 项。")
-        return notes, length == optimum
+        return notes, optimum
     if length == lower:
-        return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], True
+        return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], lower
     if length == initial and overlap is not None:
-        return notes + ["证据达到配对区间下界，最短性依赖 docs/interval.md 的证明。"], True
+        return notes + ["证据达到配对区间下界，最短性依赖 docs/interval.md 的证明。"], initial
     if length == initial:
-        return notes + ["证据达到给定装入顺序的长度下界，条件最短性依赖 docs/loads.md 的证明。"], True
-    return notes + ["超过 20 项，未独立验证输入特有的搜索下界或全局最短性。"], False
+        return notes + ["证据达到给定装入顺序的长度下界，条件最短性依赖 docs/loads.md 的证明。"], initial
+    return notes + ["超过 20 项，未独立验证输入特有的搜索下界或全局最短性。"], initial
+
+
+def gap_check(pages, event, a, b, bound):
+    """Use one-based positions and the a-th distinct non-x first occurrence."""
+    x = event["page"]
+    B, S, E = (event[key] for key in ("largeLoad", "smallLoad", "eviction"))
+    if S <= B:
+        return None
+    middle = set(pages[B:S-1]) - {x}
+    if len(middle) >= a:
+        return None
+    usable = middle - {pages[E-1]}
+    start = pages.index(x) + 1
+    first = {}
+    for i in range(start+1, B):
+        if pages[i-1] != x:
+            first.setdefault(pages[i-1], i)
+    threshold = list(first.values())[a-1] if len(first) >= a else B
+    old = next((j for j in range(threshold+1, B) if pages[j-1] == x), None)
+    space = None if old is None else len(set(pages[old:S-1]) - {x})
+    k = None
+    if space is None or space < a:
+        lower = bound + b + 3
+    else:
+        left, right = set(pages[old:B-1]), set(pages[S:E])
+        k = len((left & right) - usable - {x})
+        lower = 2*a + b + 5 - len(usable) + max(0, b-a+2-k)
+    return dict(distinct=len(middle), width=len(usable), earliest=old, room=space,
+                bridges=k, lower=lower)
+
+
+def verify_comparison(report, original=None):
+    free, fixed, comp = (report[key] for key in ("free", "fixed", "comparison"))
+    same("第一份目标", free["goal"], "anomaly")
+    free_notes, known_free = verify_single(free, original)
+    if known_free is None:
+        same("非正差不得比较", [fixed, comp], [None, None])
+        return free_notes, False
+
+    pages, a, b = free["pages"], free["a"], free["b"]
+    same("第二份目标", fixed["goal"], "crossing")
+    fixed_notes, known_fixed = verify_single(fixed, pages)
+    for field in ("maximum", "a", "b"):
+        same("同一容量设置", fixed[field], free[field])
+    f, c = free["evidence"], fixed["evidence"]
+    for kind in ("search", "stats"):
+        same("两条单目标路线的预算", f[kind]["limit"], c[kind]["limit"])
+
+    source = original_event(free["explanation"]["crossing"], range(1, len(pages)+1))
+    gap = gap_check(pages, source, a, b, free["bound"])
+    same("装入间隔", comp["gap"], gap)
+    lf = f["floor"]
+    lc = max(lf, c["floor"], gap["lower"] if gap else 0)
+    if len(pages) <= 20:
+        require(lc <= known_fixed, "比较下界与穷举真值矛盾")
+    known_fixed = max(known_fixed, known_free, gap["lower"] if gap else 0)
+    attempts = comp["attempts"]
+    require(type(attempts) is list and len(attempts) <= 5, "额外候选数错误")
+    pending = list(reversed(attempts))
+    candidates = []
+
+    def add(name, positions, pinned):
+        word = selected(pages, positions)
+        data, left, right = details(word, a, b)
+        event = original_event(data["explanation"]["crossing"], positions)
+        valid = event == source and data["firstCross"] == len(word)
+        require(right > left, f"{name} 未复现总量异常")
+        require(not pinned or valid, f"{name} 未保留原事件")
+        require(len(word) >= max(lf, known_free), "自由下界超过已有解")
+        require(not valid or len(word) >= max(lc, known_fixed), "固定下界超过已有解")
+        candidates.append(dict(source=name, positions=positions, event=event,
+                               small=left, large=right, fixed=valid))
+
+    def best(pinned):
+        # Shortest among all compatible candidates. A goal's own result
+        # wins a tie, then follow the recorded order of the extra trials.
+        wanted = "crossing" if pinned else "anomaly"
+        return min((w for w in candidates if w["fixed"] or not pinned),
+                   key=lambda w: (len(w["positions"]), w["source"] != wanted))
+
+    def state():
+        def bounds(lower, result):
+            return dict(floor=lower, upper=len(result["positions"]), source=result["source"])
+
+        left, right = bounds(lf, best(False)), bounds(lc, best(True))
+        return dict(free=left, fixed=right,
+                    extra=[max(0, lc - left["upper"]), right["upper"] - lf])
+
+    add("anomaly", f["positions"], False)
+    add("crossing", c["positions"], True)
+    limit = f["search"]["limit"]
+    rebuild = (limit and b >= 6 and b == a+1 and source["largeLoad"] < source["smallLoad"]
+               and lc < len(best(True)["positions"]))
+    ops = integer(comp["operations"], 0, limit, "额外重建操作数")
+    require(bool(ops) == bool(rebuild), "重建前提与操作数不符")
+    if pending and pending[-1]["source"] == "gap":
+        item = pending.pop()
+        require(rebuild and item["references"] is None and len(item["positions"]) < len(best(True)["positions"]),
+                "额外间隔构造不符合条件")
+        add("gap", item["positions"], True)
+    same("重建与相互转用结果", comp["shared"], state())
+    replay_limit = f["stats"]["limit"]
+    for pinned, label, end, e, lower in [
+            (True, "crossing", source["revisit"], c, lc),
+            (False, "anomaly", len(pages), f, lf)]:
+        for method in ("blocks", "single"):
+            if not replay_limit or len(best(pinned)["positions"]) == lower:
+                break
+            if method == "blocks" and end == e["stats"]["seedLength"]:
+                continue
+            name = label + "-" + method
+            require(pending, "缺少额外删除结果")
+            item = pending.pop()
+            same("额外候选顺序", item["source"], name)
+            pos = item["positions"]
+            used = integer(item["references"], 0, replay_limit, "额外试删重放量")
+            require(len(pos) == end or used >= len(pos), "额外试删重放量不足")
+            if len(pos) == end and replay_limit >= end-1:
+                # A block probe can cost less than end-1 and still leave
+                # too little budget to try the next block.
+                require(used >= (end-1 if method == "single" else free["bound"]),
+                        "额外试删没有检查完整起点")
+            add(name, pos, pinned)
+    require(not pending, "有未说明的额外试验")
+    final = state()
+    same("比较区间", comp["final"], final)
+    same("自由证据与来源", comp["bestFree"], best(False))
+    same("固定证据与来源", comp["bestFixed"], best(True))
+
+    notes = ["第一份单目标报告"] + free_notes + ["第二份单目标报告"] + fixed_notes
+    if gap:
+        notes.append(f"独立统计装入间隔得到下界 {gap['lower']} 项，依赖 docs/gap.md 的证明。")
+    uf, uc = final["free"]["upper"], final["fixed"]["upper"]
+    notes.append(f"比较候选重放和来源一致。自由 {uf} 项，固定 {uc} 项。")
+    shortest = known_free == uf and known_fixed == uc
+    if shortest:
+        notes.append(f"两种最短长度均已核实，保留原反超恰好多 {uc-uf} 项。")
+    elif len(pages) <= 20:
+        notes.append(f"穷举可知应多留 {known_fixed-known_free} 项。报告中至少一份证据还可缩短。")
+    else:
+        low, high = max(0, known_fixed-uf), uc-known_free
+        notes.append(f"独立核验支持多留 [{low}, {high}] 项，未确认两份解都最短。")
+    return notes, shortest
+
+
+def verify(report, original=None):
+    """A comparison passes --require-shortest only if BOTH optima are verified."""
+    if report["schema"] == "cachescope/compare/1":
+        return verify_comparison(report, original)
+    notes, bound = verify_single(report, original)
+    return notes, bound is not None and len(report["evidence"]["positions"]) == bound
 
 
 def main():
@@ -398,7 +553,7 @@ def main():
         print("已比对原文件。" if args.input else "仅核对 JSON 内嵌记录，未提供原文件。")
         print(*notes, sep="\n")
         if args.require_shortest and not optimal:
-            print("未能独立确认一条最短证据。", file=sys.stderr)
+            print("未能独立确认所有目标都给出了最短证据。", file=sys.stderr)
             return 2
         return 0
     except (KeyError, TypeError, ValueError, OSError, RecursionError) as error:

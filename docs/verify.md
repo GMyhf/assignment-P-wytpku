@@ -43,3 +43,21 @@ make verify
 | `evidence.floor, evidence.status` | 当前最优长度的下界及保证。`bound` 达通用下界，`exact` 输入内最短，`single` 逐项不可约，`partial` 已验证有效但单删未查完 |
 
 [反向测试](../tests/verify_test.py) 主动篡改下标、页号、事件、计数和状态，还将一条表面一致的 15 项局部结果改称最短。核验器应拒绝这些文件。
+
+## 双目标 JSON
+
+```sh
+node cli.mjs examples/crossing.txt --compare --json | python3 tools/verify.py - --require-shortest
+node cli.mjs examples/transpose.txt --max 32 --compare --json | python3 tools/verify.py - --require-shortest
+```
+
+[双目标对比](compare.md)使用 `schema = cachescope/compare/1`。其中 `free`、`fixed` 分别是两份未经改写的单目标报告。若原记录在所选容量对下没有总量异常，`fixed` 和 `comparison` 均为空。
+
+| `comparison` 子字段 | 含义 |
+|---|---|
+| `gap` | [装入间隔计数](gap.md)的各个量和下界。`distinct` 含逐出请求页可能的提前出现，`width` 将它去掉。`earliest, room, bridges` 分别是 $I_0$、它和 $S$ 间的其他页种数、两段可共用页数 $K$。当 $B$ 必不具备配对条件时 `bridges` 为空 |
+| `operations, attempts` | 额外构造操作数、尝试得到的候选原位及各删除链重放量。构造标为 `gap`，只在成功缩短时加入列表，重放量一栏留空 |
+| `shared, final` | 相互转用与间隔重建之后、再加额外删除之后的两份结果。`free, fixed` 的 `floor, upper, source` 分别是下界、可用证据长度、来源。`extra` 为固定最优长度减自由最优长度的区间 |
+| `bestFree, bestFixed` | 最终两份解。各含来源、原位、事件、双侧缺页数和 `fixed` 标记，后者说明这份解能否满足固定条件 |
+
+核验器会核对同一输入和容量、相同预算、事件及每条候选，按题意重算间隔、是否能转用、选择和差值区间。它检查计费的必要条件，不重跑每次试删或每个构造分支。超过 20 项时，也接受由 `docs/gap.md` 和目标包含关系给出的下界，不能独立证明的检索下界不会用于确认最优。`--require-shortest` 要求两份**最终证据**都独立确认最短。

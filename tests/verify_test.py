@@ -162,6 +162,57 @@ class CertificateChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "配对区间"):
                     verify(d)
 
+    def test_comparison_and_small_replay_budget(self):
+        self.assertFalse(verify(report("tie", "--compare"))[1])
+        data = report("crossing", "--compare")
+        notes, passed = verify(data)
+        self.assertTrue(passed)
+        self.assertIn("恰好多 3 项", notes[-1])
+        data = report("crossing", "--compare", "--limit", 17, "--search", 0)
+        self.assertEqual([v["references"] for v in data["comparison"]["attempts"]], [13, 17, 13, 17])
+        notes, passed = verify(data)
+        self.assertFalse(passed)
+        self.assertIn("穷举可知应多留 3 项", notes[-1])
+
+    def test_comparison_rejects_changed_proof_and_unsupported_attribution(self):
+        data = report("transpose", "--compare", "--max", 32)
+        notes, passed = verify(data, read_input(Path("examples/transpose.txt")))
+        self.assertTrue(passed)
+        self.assertIn("恰好多 11 项", notes[-1])
+        for path, value in [
+                (("gap", "lower"), 54), (("gap", "distinct"), 8), (("gap", "width"), 9),
+                (("gap", "bridges"), 8), (("gap", "earliest"), 1249), (("gap", "room"), 23),
+                (("operations",), 0), (("operations",), 250001), (("attempts",), []),
+                (("attempts", 0, "positions", 0), 0), (("attempts", 0, "references"), 1),
+                (("bestFixed", "source"), "crossing"), (("bestFree", "fixed"), True),
+                (("bestFixed", "event", "eviction"), 1583), (("bestFixed", "small"), 49),
+                (("shared", "fixed", "upper"), 179), (("final", "free", "floor"), 43),
+                (("final", "extra", 0), 10), (("final", "extra", 1), 11.0)]:
+            with self.subTest(path=path):
+                changed = copy.deepcopy(data)
+                item = changed["comparison"]
+                for key in path[:-1]:
+                    item = item[key]
+                item[path[-1]] = value
+                with self.assertRaises(ValueError):
+                    verify(changed)
+
+    def test_extra_chain_order_and_same_input(self):
+        # With no search budget the initial solutions are both open.
+        data = report("transpose", "--max", 32, "--compare", "--limit", 130, "--search", 0)
+        self.assertFalse(verify(data)[1])
+        bad = copy.deepcopy(data)
+        bad["comparison"]["attempts"].reverse()
+        with self.assertRaisesRegex(ValueError, "额外候选顺序"):
+            verify(bad)
+        bad = copy.deepcopy(data)
+        bad["comparison"]["attempts"][0]["references"] = 131
+        with self.assertRaisesRegex(ValueError, "额外试删重放量"):
+            verify(bad)
+        data["fixed"] = report("matrix", "--max", 24, "--keep-crossing")
+        with self.assertRaisesRegex(ValueError, "原文件"):
+            verify(data)
+
     def test_direct_search(self):
         word = "abcdefaghciajcdgcei"
         text = " ".join(str(ord(p)-97) for p in word)

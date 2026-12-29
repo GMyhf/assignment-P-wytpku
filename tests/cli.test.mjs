@@ -40,3 +40,21 @@ test('CLI distinguishes a new crossing from the constrained optimum', () => {
   assert.match(fixed.stdout,/保留原反超条件下最短/);
   assert.doesNotMatch(fixed.stdout,/全局最短/);
 });
+
+test('comparison shows a verified cost or an interval and exports both original reports', () => {
+  const file = 'examples/crossing.txt';
+  const steps = run([file,'--compare','--steps']);
+  assert.equal(steps.status,0);
+  assert.match(steps.stdout,/恰好多留 3 项/);
+  assert.equal(steps.stdout.match(/步\t原位/g)?.length,3);
+  const open = run([file,'--compare','--search','0','--json']);
+  assert.equal(open.status,0);
+  const data = JSON.parse(open.stdout);
+  assert.equal(data.schema,'cachescope/compare/1');
+  assert.deepEqual(data.comparison.final.extra,[0,3]);
+  assert.equal(data.comparison.bestFixed.positions.at(-1),18);
+  assert.deepEqual(data.free,JSON.parse(run([file,'--search','0','--json']).stdout));
+  assert.notEqual(run([file,'--compare','--keep-crossing']).status,0);
+  const none = run(['examples/tie.txt','--compare']);
+  assert.match(none.stdout,/无法比较/);
+});
