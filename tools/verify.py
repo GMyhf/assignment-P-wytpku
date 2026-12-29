@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Recompute a CacheScope JSON report with the Python standard library.
+
+No JavaScript, symbolic matching, greedy reduction or external service.
+All positions in the input document count from one.
+"""
+import argparse
+from collections import OrderedDict
+from itertools import combinations
+import json
+from pathlib import Path
+import re
+import sys
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def same(name, actual, expected):
+    # Python would silently accept True == 1 and 3.0 == 3 here.
+    require(json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            f"{name} 与独立重算不一致")
+
+
+def integer(x, low, high, name):
+    require(type(x) is int and low <= x <= high, f"{name} 必须为 {low} 到 {high} 的整数")
+    return x
+
+
+def read_input(path):
+    text = path.read_text(encoding="utf-8").replace("\ufeff", " ").replace("，", ",")
+    require(all(group.strip() for group in text.split(",")), "原文件含空字段")
+    words = text.replace(",", " ").split()
+    require(all(re.fullmatch("[0-9]+", w) for w in words), "原文件应仅含十进制页号")
+    return [int(w.lstrip("0") or "0") for w in words]
+
+
+def misses(pages, capacity, lru=False):
+    # Oldest resident first. OrderedDict has an independent move-to-end operation.
+    queue = OrderedDict()
+    count = 0
+    for p in pages:
+        if p in queue:
+            if lru:
+                queue.move_to_end(p)
+        else:
+            count += 1
+            if len(queue) == capacity:
+                queue.popitem(last=False)
+            queue[p] = None
+    return count
+
+
+def details(pages, a, b):
+    """Replay two literal lists, recording the actual time of every eviction."""
+    left, right = [], []
+    left_load, right_load, gone = {}, {}, {}
+    available = set()
+    first_split = first_gain = first_cross = None
+    unmatched = crossing = None
+    small = large = gains = losses = matched = 0
+    for t, p in enumerate(pages, 1):
+        x, y = p not in left, p not in right
+        if x != y and first_split is None:
+            first_split = t
+        if x and not y:
+            losses += 1
+            available.add(p)
+        if x and y:
+            available.discard(p)
+        if y and not x:
+            gains += 1
+            if first_gain is None:
+                first_gain = t
+            s, i = left_load[p]
+            u, j = right_load[p]
+            event = dict(page=p, smallLoad=s, largeLoad=u, eviction=gone[p], revisit=t,
+                         smallMisses=small - i, largeMisses=large - j)
+            if p in available:
+                available.remove(p)
+                matched += 1
+            elif unmatched is None:
+                unmatched = event
+            if large + 1 > small and first_cross is None:
+                first_cross, crossing = t, event
+        if x:
+            if len(left) == a:
+                left.pop(0)
+            left.append(p)
+            small += 1
+            left_load[p] = t, small
+        if y:
+            if len(right) == b:
+                gone[right.pop(0)] = t
+            right.append(p)
+            large += 1
+            right_load[p] = t, large
+    why = dict(gains=gains, losses=losses, matched=matched,
+               firstUnmatched=unmatched, crossing=crossing)
+    return dict(firstSplit=first_split, firstGain=first_gain, firstCross=first_cross,
+                explanation=why, delta=large - small), small, large
+
+
+def check_replay(report, pages, a, b, maximum, label):
+    expected, small, large = details(pages, a, b)
+    expected["lru"] = [misses(pages, k, True) for k in range(1, maximum + 1)]
+    for key, value in expected.items():
+        same(f"{label}.{key}", report[key], value)
+    return small, large
+
+
+def selected(pages, positions):
+    require(type(positions) is list and 0 < len(positions) <= len(pages), "保留位置数量错误")
+    last, result = 0, []
+    for i in positions:
+        last = integer(i, last + 1, len(pages), "原下标（必须严格递增）")
+        result.append(pages[i - 1])
+    return result
+
+
+def exhaustive(pages, a, b):
+    """Enumerate all index subsets including equal-valued alternatives."""
+    def count(seq, capacity):
+        q, total = [], 0
+        for p in seq:
+            if p not in q:
+                if len(q) == capacity:
+                    del q[0]
+                q.append(p)
+                total += 1
+        return total
+
+    hist = {}
+    for k in range(len(pages) + 1):
+        n = sum(count(s, b) > count(s, a) for s in combinations(pages, k))
+        if n:
+            hist[k] = n
+    return hist
+
+
+def greedy_checks(e, pages, a, b, lower):
+    greedy, stats = e["greedy"], e["stats"]
+    kept = selected(pages, greedy["positions"])
+    length = len(kept)
+    require(misses(kept, b) > misses(kept, a), "贪心结果没有总量异常")
+    require(length >= lower, "贪心长度低于通用下界")
+    limit = integer(stats["limit"], 0, 20_000_000, "删减预算")
+    used = integer(stats["references"], 0, limit, "试验重放总访问数")
+    checked = integer(stats["checked"], 0, length, "末轮单删检查数")
+    seeded = integer(stats["seedLength"], length, len(pages), "起始候选长度")
+    trials = integer(stats["trials"], checked, used, "重放试验次数")
+    blocks = integer(stats["blocks"], 0, trials, "成功删块数")
+    singles = integer(stats["singles"], 0, trials, "成功单删数")
+    require(blocks + singles + checked <= trials and blocks + singles <= seeded - length,
+            "删减次数超出可用试验次数或可删除项数")
+    require(checked * (length - 1) <= used, "单删检查超过重放总量")
+    kind = "bound" if length == lower else "single" if checked == length else "partial"
+    same("贪心状态", greedy["status"], kind)
+    same("删减中断标记", stats["exhausted"], kind == "partial")
+    for i in range(checked):
+        trial = kept[:i] + kept[i + 1:]
+        require(misses(trial, b) <= misses(trial, a), f"贪心第 {i+1} 项实际可以删除")
+    return kept, kind, checked
+
+
+def verify(report, original=None):
+    """Return printable audit details and whether an optimum was verified."""
+    same("格式版本", report["schema"], "cachescope/1")
+    pages = report["pages"]
+    require(type(pages) is list and 1 <= len(pages) <= 100_000, "页号数量无效")
+    for p in pages:
+        integer(p, 0, 4_294_967_295, "页号")
+    if original is not None:
+        same("原文件页号", pages, original)
+    same("原长度", report["length"], len(pages))
+    same("页号种数", report["unique"], len(set(pages)))
+    maximum = integer(report["maximum"], 2, 128, "容量上限")
+    a = integer(report["a"], 1, maximum - 1, "小容量")
+    b = integer(report["b"], a + 1, maximum, "大容量")
+    fifo = [misses(pages, k) for k in range(1, maximum + 1)]
+    same("FIFO 曲线", report["fifo"], fifo)
+    pairs = [dict(a=i + 1, b=j + 1, delta=fifo[j] - fifo[i])
+             for j in range(maximum) for i in range(j) if fifo[j] > fifo[i]]
+    pairs.sort(key=lambda d: (-d["delta"], d["b"] - d["a"], d["a"]))
+    same("所有容量对", report["pairs"], pairs)
+    small, large = check_replay(report, pages, a, b, maximum, "原记录")
+    # Same theorem as docs/bound.md. Only tiny inputs get a formula-free proof.
+    lower = None if b >= 2*a - 1 else max(a + 1, 2*(b - a + 1)) + (b - a + 1) + b + 2
+    same("通用下界", report["bound"], lower)
+    notes = [f"原记录 {len(pages)} 项，容量 {a}→{b}，FIFO {small}→{large}，"
+             f"共 {len(pairs)} 对异常。已复算曲线和关键事件。"]
+    e = report["evidence"]
+    if large <= small:
+        same("非正差不应附证据", e, None)
+        return notes + ["所选容量对没有总量异常。"], False
+
+    require(type(e) is dict and lower is not None, "正差必须给出证据和下界")
+    kept = selected(pages, e["positions"])
+    same("证据页号", e["pages"], kept)
+    left, right = check_replay(e, kept, a, b, maximum, "证据")
+    require(right > left, "证据重放没有总量异常")
+    same("证据缺页", [e["small"], e["large"]], [left, right])
+    greedy, kind, checked = greedy_checks(e, pages, a, b, lower)
+    length = len(kept)
+    floor = integer(e["floor"], lower, length, "当前下界")
+    search = e["search"]
+    same("搜索区间", [search["lower"], search["upper"]], [lower, len(greedy)])
+    require(length <= len(greedy), "证据比初始上界更长")
+    budget = integer(search["limit"], 0, 2_000_000, "搜索预算")
+    states = integer(search["states"], 0, budget, "展开次数")
+    bindings = integer(search["bindings"], 0, budget - states, "匹配次数")
+    integer(search["plans"], 0, states, "完整动作序列数")
+    indexed = integer(search["indexed"], 0, len(pages), "保留检索长度")
+    integer(search["regions"], 0, indexed, "区段数")
+    if floor < length:
+        same("截断时保留贪心位置", e["positions"], e["greedy"]["positions"])
+        require(search["stop"] in ("budget", "depth"), "截断原因错误")
+        if search["stop"] == "budget":
+            require(states + bindings == budget, "搜索预算未耗尽")
+        else:
+            require(floor > max(32, lower), "搜索未达到一般深度限制")
+        expected = kind
+    else:
+        same("搜索结束原因", search["stop"], "found" if length < len(greedy) else "closed")
+        expected = "bound" if length == lower else "exact"
+    same("最短性声明", e["status"], expected)
+    notes.append(f"贪心 {len(greedy)} 项，末轮单删复查 {checked} 项。"
+                 f"证据 {length} 项，下标及页号吻合，冷启动 FIFO {left}→{right}。")
+
+    if len(pages) <= 20:
+        counts = exhaustive(pages, a, b)
+        optimum = min(counts)
+        require(floor <= optimum <= length, "报告区间与穷举真值矛盾")
+        notes.append(f"穷举 {2**len(pages)} 个下标子集，最短 {optimum} 项，"
+                     f"最短解 {counts[optimum]} 个。")
+        if len(greedy) < len(pages):
+            notes.append(f"只在贪心结果中重选，穷举得最短 {min(exhaustive(greedy, a, b))} 项。")
+        return notes, length == optimum
+    if length == lower:
+        return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], True
+    return notes + ["超过 20 项，未独立验证输入特有的搜索下界或全局最短性。"], False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="独立核验 CacheScope JSON，可从标准输入读取。")
+    parser.add_argument("report", help="报告路径或 -")
+    parser.add_argument("--input", type=Path, help="同时比对一份原始页号文本")
+    parser.add_argument("--require-shortest", action="store_true", help="没有独立确认最短证据也返回非零")
+    args = parser.parse_args()
+    try:
+        content = sys.stdin.read() if args.report == "-" else Path(args.report).read_text(encoding="utf-8")
+        original = read_input(args.input) if args.input else None
+        notes, optimal = verify(json.loads(content), original)
+        print("已比对原文件。" if args.input else "仅核对 JSON 内嵌记录，未提供原文件。")
+        print(*notes, sep="\n")
+        if args.require_shortest and not optimal:
+            print("未能独立确认一条最短证据。", file=sys.stderr)
+            return 2
+        return 0
+    except (KeyError, TypeError, ValueError, OSError, RecursionError) as error:
+        print("核验失败。", error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

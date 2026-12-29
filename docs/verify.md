@@ -1,0 +1,42 @@
+# 拿到 JSON 后怎样核验
+
+网页“导出 JSON”与命令行 `--json` 使用同一个转换函数。它们包含输入的全部数值页号（分隔符和前导零已归一化），不含本机路径。只导出自己有权分享的记录。网页不需要联网。
+
+在仓库根目录，用 Python 3 的标准库即可核验现有文件。以下用 CLI 代替下载动作。
+
+```sh
+node cli.mjs examples/restore.txt --json > result.json
+python3 tools/verify.py result.json --input examples/restore.txt --require-shortest
+node cli.mjs examples/two-turns.txt --json | python3 tools/verify.py -
+make verify
+```
+
+- 不提供 `--input` 时只核对 JSON 内嵌记录。提供时逐个比对外部页号，建议对导入文件这样做。
+- 返回 0 表示所做检查通过。返回 1 表示文件格式或核验失败。加 `--require-shortest` 后，如果没有正差证据、没达到最短或无法独立确认最短，核验器返回 2。命令行用法错误也会由参数解析器返回 2。
+- `restore.txt` 应得到 FIFO 11→12，证据 9→10。独立穷举 65,536 个下标子集，恰有一个 12 项最短解。只在贪心留下的 15 项里枚举，最短是 15 项。
+- `examples/budget.txt --pair 48 70` 的默认报告可通过有效性核验。要求独立确认最短时会返回 2。把搜索预算增至 `--search 2000000`，证据长度将达到通用下界 144。
+
+## 核对的层次
+
+1. [Python 程序](../tools/verify.py) 不依赖产品代码。用 `OrderedDict` 按容量重算 FIFO、LRU 全曲线和异常对。另用普通列表一步一步模拟，直接记录实际逐出时刻，复核首次分岔、仅大侧缺页、首次正差和关键页事件。
+2. 核对下标严格递增、映射不越界、页号相符。分别从两个空队列验证贪心与最终证据。对贪心最后一轮宣称已检查的位置全部重做一次单删。检查预算和输出统计之间的必要关系。不会逐条重现生产算法的搜索日志或证明它按特定次序访问了某个节点。
+3. 原输入不超过 20 项且选定容量对总差为正时，对所有长度用 `itertools.combinations` 枚举每一种下标组合，完全不依赖长度公式和产品剪枝，核对最优长度是否在声明的区间。即使原分析超预算，小型独立核验仍能报告实际最优值。
+4. 超过 20 项时，只有证据达到 [通用下界](bound.md) 才按定理确认最短性。`exact` 表示产品完成了这条输入的搜索，但核验器不能仅凭汇总 JSON 独立证明某些长度搜尽。大输入中高于通用下界的区间左端也未独立证实。核验通过不代表文件来源真实、数据代表某个设备或全部统计过程可还原。
+
+## 字段
+
+`schema` 为 `cachescope/1`。页号、容量、长度均为十进制整数。界面与 JSON 的位置从 1 开始，`fifo`、`lru` 数组的第一个元素对应 1 框。
+
+| 字段 | 含义 |
+|---|---|
+| `pages, length, unique` | 完整数值序列、访问数、不同页数 |
+| `maximum, fifo, lru, pairs` | 容量上限、两种策略的原序列缺页曲线、所有 FIFO 正差容量对 |
+| `a, b, delta, bound` | 选定的小容量、大容量、原记录最终大减小、该容量对在任何冷启动日志中的通用下界。不可行时下界为 `null` |
+| `firstSplit, firstGain, firstCross` | 首次命中结果不同、首次仅大侧缺页、首次累计差为正。未发生为 `null` |
+| `explanation` | 正负事件数、配对数、首个未配对的正事件和反超事件的装入、淘汰及重访记录 |
+| `evidence` | 仅在选定对总差为正时生成，否则为 `null`。其内 `positions` 是原下标，`pages` 是证据页。`small, large, delta, lru`、事件步号和解释都来自重新冷启动 |
+| `evidence.greedy, evidence.stats` | 中间结果状态、原下标和删减预算。`checked` 是对最终贪心序列从头重查的项数，可能大于精确证据长度 |
+| `evidence.search` | `lower` 为通用下界，`upper` 为贪心长度，`states + bindings` 是计费操作。`closed / found / budget / depth` 对应排尽更短层、找到解、用完操作、深度受限 |
+| `evidence.floor, evidence.status` | 当前最优长度的下界及保证。`bound` 达通用下界，`exact` 输入内最短，`single` 逐项不可约，`partial` 已验证有效但单删未查完 |
+
+[反向测试](../tests/verify_test.py) 主动篡改下标、页号、事件、计数和状态，还将一条表面一致的 15 项局部结果改称最短。核验器应拒绝这些文件。

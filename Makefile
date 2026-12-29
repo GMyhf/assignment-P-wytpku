@@ -38,3 +38,8 @@ matrix: build/matmul
 	diff -u examples/matrix.txt build/matrix.txt
 	node experiments/matrix.mjs > build/matrix.csv
 	diff -u experiments/results/matrix.csv build/matrix.csv
+
+.PHONY: verify
+verify:
+	python3 -m unittest discover -s tests -p 'verify_test.py' -v
+	node cli.mjs examples/restore.txt --json | python3 tools/verify.py - --input examples/restore.txt --require-shortest
