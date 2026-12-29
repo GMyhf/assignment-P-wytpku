@@ -23,6 +23,7 @@ export function summary(result) {
     length: original.trace.ids.length,
     unique: original.trace.labels.length,
     maximum, fifo, pairs, a, b, delta,
+    bound: result.bound, explanation: result.explanation,
     firstSplit: original.firstSplit,
     firstGain: original.firstGain,
     firstCross: original.firstCross,
@@ -42,6 +43,13 @@ export function* formatResult(result, steps = false) {
     yield `第 ${firstCross} 步累计差首次为正。` +
       (delta <= 0 ? '结束时已恢复，选定容量对没有总量异常。' : '');
   }
+  const { gains, losses, crossing } = result.explanation;
+  yield `仅大容量缺页 ${gains} 次，仅小容量缺页 ${losses} 次。`;
+  if (crossing) {
+    yield `页 ${crossing.page} 在第 ${crossing.eviction} 步离开大队列，第 ${crossing.revisit} 步仍在小队列。`;
+  }
+  if (result.bound === null) yield '所选容量在此模型中不可能出现扩容异常。';
+  else yield `该容量对在任意冷启动记录中至少需要 ${result.bound} 次访问才可能出现异常。`;
   if (steps) {
     yield '原记录逐步回放（中为命中，缺−x 为缺页且淘汰 x，括号内为累计缺页）';
     yield* formatSteps(result.original);
