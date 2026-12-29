@@ -1,3 +1,5 @@
+import { minimumLength } from './bounds.mjs';
+
 // A plan describes a path in the product of two FIFO automata. Each time
 // both queues miss, introduce a variable named by this step. Its value must
 // differ from every currently resident variable. Later requests can reuse
@@ -23,6 +25,9 @@ export function enumeratePlans(a, b, length, meter, visit) {
   const word = [];
   const forbidden = [];
   const dead = new Set();
+  const tight = length === minimumLength(a, b);
+  const m = b - a + 1;
+  const s = Math.max(a + 1, 2 * m);
 
   function walk(small, large, delta) {
     if (!meter.tick('states')) return false;
@@ -47,6 +52,16 @@ export function enumeratePlans(a, b, length, meter, visit) {
       const hitSmall = small.includes(id);
       const hitLarge = large.includes(id);
       if (hitSmall && hitLarge) continue; // A shortest witness has no double hits.
+      // Equality in the lower bound forces s common misses, m small-only
+      // misses, one common miss, then b+1 large misses (docs/bound.md).
+      // This depends on step and hit type only, not on the page's name.
+      if (tight) {
+        if (step < s || step === s + m) {
+          if (hitSmall || hitLarge) continue;
+        } else if (step < s + m) {
+          if (!hitLarge) continue;
+        } else if (hitLarge) continue;
+      }
       word.push(id);
       forbidden.push(id === step ? union : null);
       const good = walk(

@@ -3,7 +3,7 @@ import { enumeratePlans } from './plans.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
-export const MAX_DEPTH = 32;
+export const MAX_GENERAL_DEPTH = 32;
 
 export function searchMeter(limit) {
   if (!Number.isInteger(limit) || limit < 0 || limit > MAX_SEARCH_LIMIT) {
@@ -78,13 +78,13 @@ export function improve(log, candidate, meter) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
-  const index = upper > candidate.floor && candidate.floor <= MAX_DEPTH && meter.limit
+  const index = upper > candidate.floor && meter.limit
     ? indexTrace(log.trace, a, b, candidate.floor) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   let positions = candidate.positions;
   let floor = candidate.floor;
   while (floor < upper && !meter.stopped) {
-    if (floor > MAX_DEPTH) {
+    if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
       meter.stopped = 'depth';
       break;
     }
