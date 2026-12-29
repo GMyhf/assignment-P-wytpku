@@ -7,6 +7,15 @@ import { replay } from './replay.mjs';
 import { reduce } from './reduce.mjs';
 import { improve, searchMeter, DEFAULT_SEARCH_LIMIT } from './search.mjs';
 
+// Both the greedy intermediate and final evidence can be replayed from
+// their original positions. No state is copied from the source execution.
+export function inspectSelection(result, positions) {
+  const { original, a, b, maximum } = result;
+  const log = replay(subsequence(original.trace, positions), a, b);
+  const delta = log.large.loads.length - log.small.loads.length;
+  return { log, delta, explanation: explain(log), lru: lruProfile(log.trace, maximum) };
+}
+
 export function analyze(text, options = {}) {
   const { maximum = 8, pair = null } = options;
   validateRange(maximum, pair);
@@ -28,14 +37,13 @@ export function analyze(text, options = {}) {
     const candidate = improve(original, greedy, meter);
     // Never splice states from the source replay. Validate order and start
     // both queues cold, even on a budget cutoff.
-    const log = replay(subsequence(trace, candidate.positions), a, b);
-    const excess = log.large.loads.length - log.small.loads.length;
-    if (excess <= 0 || candidate.positions.length < candidate.floor) {
+    const selection = inspectSelection(result, candidate.positions);
+    if (selection.delta <= 0 || candidate.positions.length < candidate.floor) {
       throw new Error('证据复核失败，已停止输出。');
     }
     result.evidence = {
-      ...candidate, log, explanation: explain(log), delta: excess,
-      lru: lruProfile(log.trace, maximum),
+      ...candidate, ...selection,
+      greedy: { status: greedy.status, positions: greedy.positions },
     };
   }
   return result;

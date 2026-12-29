@@ -1,4 +1,4 @@
-import { Fifo } from './fifo.mjs';
+import { trialCounter } from './trial.mjs';
 import { minimumLength } from './bounds.mjs';
 
 export const DEFAULT_REPLAY_LIMIT = 2_000_000;
@@ -7,9 +7,7 @@ export const MAX_REPLAY_LIMIT = 20_000_000;
 // A trial costs one unit for each reference processed by the pair of FIFOs.
 // The initial sweep and final verification always run outside this budget.
 function makeProbe(log, limit, stats) {
-  const { ids, labels } = log.trace;
-  const left = new Fifo(log.small.capacity, labels.length);
-  const right = new Fifo(log.large.capacity, labels.length);
+  const count = trialCounter(log);
   return function probe(positions, dropStart = 0, dropEnd = 0) {
     const cost = positions.length - (dropEnd - dropStart);
     if (stats.references + cost > limit) {
@@ -18,15 +16,7 @@ function makeProbe(log, limit, stats) {
     }
     ++stats.trials;
     stats.references += cost;
-    left.reset();
-    right.reset();
-    for (let j = 0; j < positions.length; ++j) {
-      if (j >= dropStart && j < dropEnd) continue;
-      const page = ids[positions[j]];
-      left.access(page);
-      right.access(page);
-    }
-    return right.misses > left.misses;
+    return count(positions, dropStart, dropEnd).delta > 0;
   };
 }
 

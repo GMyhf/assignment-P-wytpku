@@ -26,7 +26,10 @@ export function certainty(evidence) {
 
 export function summary(result) {
   const { original, maximum, fifo, pairs, a, b, delta, evidence } = result;
+  const pagesOf = (log) => Array.from(log.trace.ids, (id) => original.trace.labels[id]);
   return {
+    schema: 'cachescope/1',
+    pages: pagesOf(original),
     length: original.trace.ids.length,
     unique: original.trace.labels.length,
     maximum, fifo, lru: result.lru.misses, pairs, a, b, delta,
@@ -39,8 +42,15 @@ export function summary(result) {
       floor: evidence.floor,
       stats: evidence.stats,
       search: evidence.search,
+      greedy: {
+        status: evidence.greedy.status,
+        positions: Array.from(evidence.greedy.positions, (i) => i + 1),
+      },
       positions: Array.from(evidence.positions, (i) => i + 1),
-      pages: Array.from(evidence.log.trace.ids, (id) => original.trace.labels[id]),
+      pages: pagesOf(evidence.log),
+      firstSplit: evidence.log.firstSplit,
+      firstGain: evidence.log.firstGain,
+      firstCross: evidence.log.firstCross,
       small: evidence.log.small.loads.length,
       large: evidence.log.large.loads.length,
       delta: evidence.delta,
