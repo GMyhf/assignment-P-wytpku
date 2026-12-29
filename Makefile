@@ -49,6 +49,10 @@ matrix: build/matmul
 	node experiments/matrix.mjs > build/matrix.csv
 	diff -u experiments/results/matrix.csv build/matrix.csv
 
+build/workloads: experiments/workloads.cpp
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
 .PHONY: verify
 verify:
 	python3 -m unittest discover -s tests -p 'verify_test.py' -v
