@@ -386,6 +386,14 @@ h1 b { font-weight: 680; }
 #expand-queues { font-size: 12.5px; }
 #operation:empty { display: none; }
 
+/* Optional constraint on the first crossing */
+.check { display: flex; align-items: center; gap: 7px; margin-bottom: 11px; cursor: pointer; }
+.check input[type="checkbox"] { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--green); cursor: pointer; }
+#event-goal { margin-top: 9px; padding-top: 10px; border-top: 1px solid var(--thin); }
+#event-text { color: var(--text); font-size: 13.5px; line-height: 1.6; }
+#switch-goal { min-height: 33px; font-size: 13px; flex: none; color: var(--green-deep); }
+#switch-goal:hover { background: var(--green-bg); }
+
 /* Local instructions and independent audit */
 body:has(dialog[open]) { overflow: hidden; }
 dialog {
@@ -643,6 +651,11 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+@media (max-width: 660px) {
+  #event-goal { flex-wrap: wrap; }
+  #event-text { font-size: 13px; }
+}
 </style>
 </head>
 <body>
@@ -698,6 +711,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
           <option value="restore">反例 · 被删掉的命中</option>
           <option value="classic">经典 · 3 框与 4 框</option>
           <option value="trap">试删 · 单删卡住，合删可行</option>
+          <option value="crossing">取舍 · 保留原来的反超</option>
           <option value="two-turns">搜索 · 达不到通用下界</option>
           <option value="tie">平局 · 中途反超又追平</option>
           <option value="matrix">实验 · 矩阵乘法</option>
@@ -729,9 +743,10 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
         </div>
         <div class="actions">
           <button class="primary" id="run"><svg class="icon"><use href="#i-run"/></svg><span id="run-label">分析记录</span></button>
-          <button class="outline" id="options" aria-label="设置分析预算" title="设置分析预算" aria-expanded="false" aria-controls="budgets"><svg class="icon"><use href="#i-opts"/></svg></button>
+          <button class="outline" id="options" aria-label="设置目标和分析预算" title="设置目标和分析预算" aria-expanded="false" aria-controls="budgets"><svg class="icon"><use href="#i-opts"/></svg></button>
         </div>
         <div id="budgets" hidden>
+          <label class="check"><input id="keep" type="checkbox">保留原记录的首次反超</label>
           <div class="fields">
             <label>删减重放上限<input id="limit" inputmode="numeric" value="2000000"></label>
             <label>搜索操作上限<input id="search" inputmode="numeric" value="250000"></label>
@@ -770,6 +785,10 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
           <div class="row evidence-note">
             <p id="takeaway"></p>
             <button id="inspect" class="link"><svg class="icon"><use href="#i-compare"/></svg><span id="inspect-label">对照删法</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+          </div>
+          <div class="row" id="event-goal" hidden>
+            <p id="event-text"></p>
+            <button class="outline" id="switch-goal"></button>
           </div>
         </section>
         <section class="card replay" aria-labelledby="play-title">
@@ -819,6 +838,8 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
       <h3>再跟着页号走</h3>
       <p>点时间轴上的页，或用键盘 ← → 单步移动。每列的 Δ 是访问后的累计值。先看两边第一次命中结果不同，再看何时仅大侧缺页，最后找累计差第一次为正的位置。三件事可以发生在不同的步。</p>
       <p>选“贪心”或“证据”时，两条队列都会从空开始。原位从 1 起，只说明页从哪里来。点原位链接能在两次执行间对照。同一项可能从命中变成缺页。</p>
+      <h3>要保留原来的反超吗？</h3>
+      <p>默认只保留整条记录的大侧缺页更多这个性质，可能换一页或换一次访问。选择“保留原反超”会让证据在原来首次反超的重访步结束，并保留该页最近装入两侧队列和被大侧淘汰的原位置。此时只比较符合这个条件的解。试试“取舍”示例，查看 12 项与 15 项的差别。</p>
       <h3>试一试为什么不能只删</h3>
       <p>打开“对照删法”，查看逐项删除的结果，或手动组合保留的下标。短记录还能另行遍历全部子集。达到通用下界或搜尽更短层才标记“已证最短”。单删不可约只说明再删任何一项都会失效。</p>
       <h3>换成自己的输入</h3>
@@ -835,7 +856,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
     </div>
     <div class="dialog-body" id="comparison-body"></div>
   </dialog>
-  <script id="examples" type="application/json">{"restore":"1 2 3 4 1 3 5 2 1 4 6 2 4 5 1 6","classic":"1 2 3 4 1 2 5 1 2 3 4 5","trap":"44 10 28 36 44 36 44 83 10 44 28 59 10 28 36 44 59","two-turns":"4 5 3 1 4 2 5 1 0 5 4 1 3 0 5 4","tie":"1 2 3 4 1 2 5 1 2 3 4 5 2","budget":"1 2 3 4 5 6 7 8 9 10 11 12 13 12 14 15 16 17 18 19 20 21 22 20 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 1 2 3 4 5 6 7 8 9 53 10 11 12 13 14 15 16 17 18 19 20 21 22 23 47 71 50 51 52 53 39 54 55 56 57 58 59 60 61 62 63 64 56 65 66 67 68 69 70 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 59 18 19 20 21 22 72 73 74 75 76 77 78 79 80 23 33 34 35 36 37 38 26 39 40 41 42 43 44 45 46 47 48 49 71"}</script>
+  <script id="examples" type="application/json">{"restore":"1 2 3 4 1 3 5 2 1 4 6 2 4 5 1 6","classic":"1 2 3 4 1 2 5 1 2 3 4 5","trap":"44 10 28 36 44 36 44 83 10 44 28 59 10 28 36 44 59","crossing":"1 2 3 2 4 1 5 2 5 1 4 6 2 4 2 5 7 6","two-turns":"4 5 3 1 4 2 5 1 0 5 4 1 3 0 5 4","tie":"1 2 3 4 1 2 5 1 2 3 4 5 2","budget":"1 2 3 4 5 6 7 8 9 10 11 12 13 12 14 15 16 17 18 19 20 21 22 20 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 1 2 3 4 5 6 7 8 9 53 10 11 12 13 14 15 16 17 18 19 20 21 22 23 47 71 50 51 52 53 39 54 55 56 57 58 59 60 61 62 63 64 56 65 66 67 68 69 70 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 59 18 19 20 21 22 72 73 74 75 76 77 78 79 80 23 33 34 35 36 37 38 26 39 40 41 42 43 44 45 46 47 48 49 71"}</script>
   <script id="bundle">(() => {
 'use strict';
 const modules = Object.create(null);
@@ -976,6 +997,145 @@ function explain(log) {
 return { explain };
 })();
 
+modules['src/fifo.mjs'] = (() => {
+// Dense IDs are nonnegative. A miss can occur even when no page is displaced.
+const HIT = -1;
+const FREE = -2;
+
+class Fifo {
+  constructor(capacity, universe) {
+    this.ring = new Uint32Array(capacity);
+    this.present = new Uint8Array(universe);
+    this.head = 0;
+    this.size = 0;
+    this.misses = 0;
+  }
+
+  reset() {
+    // Only residents can still have a membership bit. No O(universe) clear
+    // between the many small, independent replay trials in the reducer.
+    for (let i = 0; i < this.size; ++i) this.present[this.ring[i]] = 0;
+    this.head = 0;
+    this.size = 0;
+    this.misses = 0;
+  }
+
+  access(id) {
+    if (this.present[id]) return HIT; // FIFO hits never move a page.
+    ++this.misses;
+    const capacity = this.ring.length;
+    let evicted = FREE;
+    if (this.size < capacity) {
+      this.ring[this.size++] = id; // head is zero until the first eviction.
+    } else {
+      evicted = this.ring[this.head];
+      this.present[evicted] = 0;
+      this.ring[this.head] = id;
+      this.head = (this.head + 1) % capacity;
+    }
+    this.present[id] = 1;
+    return evicted;
+  }
+}
+
+function fifoFaults(trace, capacity) {
+  const cache = new Fifo(capacity, trace.labels.length);
+  for (let i = 0; i < trace.ids.length; ++i) cache.access(trace.ids[i]);
+  return cache.misses;
+}
+
+function fifoCurve(trace, maximum) {
+  // Array offset 0 corresponds to ONE frame. Replays of a subsequence may
+  // retain unused labels, so only use the cold-miss shortcut on a full trace.
+  return Array.from({ length: maximum }, (_, i) =>
+    !trace.positions && i + 1 >= trace.labels.length
+      ? trace.labels.length
+      : fifoFaults(trace, i + 1));
+}
+
+function anomalies(curve) {
+  const pairs = [];
+  for (let a = 1; a < curve.length; ++a) {
+    for (let b = a + 1; b <= curve.length; ++b) {
+      const delta = curve[b - 1] - curve[a - 1];
+      if (delta > 0) pairs.push({ a, b, delta });
+    }
+  }
+  // Prefer more excess faults, then less added capacity, then smaller a.
+  return pairs.sort((x, y) => y.delta - x.delta || (x.b - x.a) - (y.b - y.a) || x.a - y.a);
+}
+return { HIT, FREE, Fifo, fifoFaults, fifoCurve, anomalies };
+})();
+
+modules['src/crossing.mjs'] = (() => {
+const { Fifo, HIT } = modules['src/fifo.mjs'];
+
+// A fingerprint of the first strictly positive prefix in ORIGINAL positions.
+// The two load times can differ. Access counts and intervening misses can change.
+function crossingOf(log, explanation) {
+  const c = explanation.crossing;
+  if (!c) return null;
+  const source = log.trace.positions;
+  const at = (step) => source ? source[step - 1] + 1 : step;
+  return {
+    page: c.page, smallLoad: at(c.smallLoad), largeLoad: at(c.largeLoad),
+    eviction: at(c.eviction), revisit: at(c.revisit),
+  };
+}
+
+function sameCrossing(x, y) {
+  return x === y || Boolean(x && y && x.page === y.page &&
+    x.smallLoad === y.smallLoad && x.largeLoad === y.largeLoad &&
+    x.eviction === y.eviction && x.revisit === y.revisit);
+}
+
+// Identify the path steps that create the final page's current residence.
+// Late reuse of a forgotten page can start a fresh variable, but cannot
+// change any of these last load/eviction events.
+function stepsOf(word, a, b) {
+  const left = new Fifo(a, word.length);
+  const right = new Fifo(b, word.length);
+  const last = word.length - 1;
+  const page = word[last];
+  let smallLoad, largeLoad, eviction;
+  for (let i = 0; i < last; ++i) {
+    const x = left.access(word[i]), y = right.access(word[i]);
+    if (word[i] === page && x !== HIT) smallLoad = i;
+    if (word[i] === page && y !== HIT) largeLoad = i;
+    if (y === page) eviction = i;
+  }
+  return { smallLoad, largeLoad, eviction, revisit: last };
+}
+
+// Place the four required events, then propagate the order constraints
+// in both directions. Here both path and source positions are zero-based.
+function crossingWindow(plan, a, b, target) {
+  const k = plan.word.length;
+  const steps = stepsOf(plan.word, a, b);
+  const forced = new Int32Array(k).fill(-1);
+  const earliest = new Int32Array(k);
+  const latest = new Int32Array(k);
+  for (const name of ['smallLoad','largeLoad','eviction','revisit']) {
+    const j = steps[name], position = target[name] - 1;
+    if (forced[j] !== -1 && forced[j] !== position) return null;
+    forced[j] = position;
+  }
+  let end = target.revisit;
+  for (let j = k-1; j >= 0; --j) {
+    const bound = forced[j] === -1 ? end - 1 : forced[j];
+    if (bound < j || bound >= end) return null;
+    latest[j] = end = bound;
+  }
+  let start = 0;
+  for (let j = 0; j < k; ++j) {
+    earliest[j] = forced[j] === -1 ? start : forced[j];
+    start = earliest[j] + 1;
+  }
+  return { earliest, latest, forced };
+}
+return { crossingOf, sameCrossing, crossingWindow };
+})();
+
 modules['src/input.mjs'] = (() => {
 // Keep the original numeric page names for display. Algorithms use 0..u-1.
 const MAX_LENGTH = 100_000;
@@ -1067,76 +1227,6 @@ function subsequence(trace, positions) {
 return { MAX_LENGTH, MAX_CHARS, MAX_CAPACITY, MAX_PAGE, encode, parseTrace, validateRange, subsequence };
 })();
 
-modules['src/fifo.mjs'] = (() => {
-// Dense IDs are nonnegative. A miss can occur even when no page is displaced.
-const HIT = -1;
-const FREE = -2;
-
-class Fifo {
-  constructor(capacity, universe) {
-    this.ring = new Uint32Array(capacity);
-    this.present = new Uint8Array(universe);
-    this.head = 0;
-    this.size = 0;
-    this.misses = 0;
-  }
-
-  reset() {
-    // Only residents can still have a membership bit. No O(universe) clear
-    // between the many small, independent replay trials in the reducer.
-    for (let i = 0; i < this.size; ++i) this.present[this.ring[i]] = 0;
-    this.head = 0;
-    this.size = 0;
-    this.misses = 0;
-  }
-
-  access(id) {
-    if (this.present[id]) return HIT; // FIFO hits never move a page.
-    ++this.misses;
-    const capacity = this.ring.length;
-    let evicted = FREE;
-    if (this.size < capacity) {
-      this.ring[this.size++] = id; // head is zero until the first eviction.
-    } else {
-      evicted = this.ring[this.head];
-      this.present[evicted] = 0;
-      this.ring[this.head] = id;
-      this.head = (this.head + 1) % capacity;
-    }
-    this.present[id] = 1;
-    return evicted;
-  }
-}
-
-function fifoFaults(trace, capacity) {
-  const cache = new Fifo(capacity, trace.labels.length);
-  for (let i = 0; i < trace.ids.length; ++i) cache.access(trace.ids[i]);
-  return cache.misses;
-}
-
-function fifoCurve(trace, maximum) {
-  // Array offset 0 corresponds to ONE frame. Replays of a subsequence may
-  // retain unused labels, so only use the cold-miss shortcut on a full trace.
-  return Array.from({ length: maximum }, (_, i) =>
-    !trace.positions && i + 1 >= trace.labels.length
-      ? trace.labels.length
-      : fifoFaults(trace, i + 1));
-}
-
-function anomalies(curve) {
-  const pairs = [];
-  for (let a = 1; a < curve.length; ++a) {
-    for (let b = a + 1; b <= curve.length; ++b) {
-      const delta = curve[b - 1] - curve[a - 1];
-      if (delta > 0) pairs.push({ a, b, delta });
-    }
-  }
-  // Prefer more excess faults, then less added capacity, then smaller a.
-  return pairs.sort((x, y) => y.delta - x.delta || (x.b - x.a) - (y.b - y.a) || x.a - y.a);
-}
-return { HIT, FREE, Fifo, fifoFaults, fifoCurve, anomalies };
-})();
-
 modules['src/replay.mjs'] = (() => {
 const { Fifo, HIT } = modules['src/fifo.mjs'];
 
@@ -1206,34 +1296,51 @@ return { replay, frame };
 })();
 
 modules['src/trial.mjs'] = (() => {
-const { Fifo } = modules['src/fifo.mjs'];
+const { Fifo, HIT } = modules['src/fifo.mjs'];
 
 // Indexes into this log's trace, in increasing order. Each trial starts
 // cold; it may skip one contiguous block in the selected list.
-function trialCounter(log) {
-  const { ids, labels } = log.trace;
+function trialCounter(log, target = null) {
+  const { ids, labels, positions: source } = log.trace;
   const left = new Fifo(log.small.capacity, labels.length);
   const right = new Fifo(log.large.capacity, labels.length);
   return (positions, dropStart = 0, dropEnd = 0) => {
     left.reset();
     right.reset();
+    let smallLoad, largeLoad, eviction, firstCross, last;
+    let matches = false;
     for (let j = 0; j < positions.length; ++j) {
       if (j >= dropStart && j < dropEnd) continue;
-      const id = ids[positions[j]];
-      left.access(id);
-      right.access(id);
+      const i = positions[j], id = ids[i];
+      const x = left.access(id), y = right.access(id);
+      if (!target) continue;
+      last = (source ? source[i] : i) + 1;
+      // Check before overwriting the load record on the crossing miss.
+      if (!firstCross && right.misses > left.misses) {
+        firstCross = last;
+        matches = labels[id] === target.page && last === target.revisit &&
+          smallLoad === target.smallLoad && largeLoad === target.largeLoad &&
+          eviction === target.eviction;
+      }
+      if (labels[id] === target.page) {
+        if (x !== HIT) smallLoad = last;
+        if (y !== HIT) largeLoad = last;
+      }
+      if (y >= 0 && labels[y] === target.page) eviction = last;
     }
-    return { small: left.misses, large: right.misses, delta: right.misses - left.misses };
+    const result = { small: left.misses, large: right.misses, delta: right.misses - left.misses };
+    if (target) result.matches = matches && firstCross === last;
+    return result;
   };
 }
 
 // On-demand teaching aid, separate from the evidence search and its budgets.
 const MAX_TRIALS = 512;
 
-function deletionTable(log) {
+function deletionTable(log, target = null) {
   const n = log.trace.ids.length;
   if (n > MAX_TRIALS) throw new RangeError(`逐次试删表仅支持至多 ${MAX_TRIALS} 项。`);
-  const count = trialCounter(log);
+  const count = trialCounter(log, target);
   const indices = Array.from({ length: n }, (_, j) => j);
   return indices.map((j) => count(indices, j, j + 1));
 }
@@ -1249,8 +1356,8 @@ const MAX_REPLAY_LIMIT = 20_000_000;
 
 // A trial costs one unit for each reference processed by the pair of FIFOs.
 // The initial sweep and final verification always run outside this budget.
-function makeProbe(log, limit, stats) {
-  const count = trialCounter(log);
+function makeProbe(log, limit, stats, target) {
+  const count = trialCounter(log, target);
   return function probe(positions, dropStart = 0, dropEnd = 0) {
     const cost = positions.length - (dropEnd - dropStart);
     if (stats.references + cost > limit) {
@@ -1259,7 +1366,8 @@ function makeProbe(log, limit, stats) {
     }
     ++stats.trials;
     stats.references += cost;
-    return count(positions, dropStart, dropEnd).delta > 0;
+    const result = count(positions, dropStart, dropEnd);
+    return result.delta > 0 && (!target || result.matches);
   };
 }
 
@@ -1270,8 +1378,8 @@ function cut(positions, from, to) {
   return out;
 }
 
-function seed(log, guided) {
-  const end = guided ? log.firstCross : log.trace.ids.length;
+function seed(log, guided, target) {
+  const end = guided || target ? log.firstCross : log.trace.ids.length;
   const positions = new Uint32Array(end);
   let count = 0;
   for (let i = 0; i < end; ++i) {
@@ -1315,7 +1423,7 @@ function byBlocks(positions, floor, probe, stats) {
   return positions;
 }
 
-function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } = {}) {
+function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } = {}, target = null) {
   if (!Number.isInteger(limit) || limit < 0 || limit > MAX_REPLAY_LIMIT) {
     throw new RangeError(`缩减预算应为 0 至 ${MAX_REPLAY_LIMIT} 的整数。`);
   }
@@ -1323,12 +1431,12 @@ function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } = {}) {
   if (log.large.loads.length <= log.small.loads.length) return null;
   const floor = minimumLength(log.small.capacity, log.large.capacity);
   if (floor === null) throw new Error('FIFO 总量与容量可行条件冲突。');
-  let positions = seed(log, method === 'guided');
+  let positions = seed(log, method === 'guided', target);
   const stats = {
     limit, seedLength: positions.length, references: 0, trials: 0,
     blocks: 0, singles: 0, checked: 0, exhausted: false,
   };
-  const probe = makeProbe(log, limit, stats);
+  const probe = makeProbe(log, limit, stats, target);
   if (method !== 'single') positions = byBlocks(positions, floor, probe, stats);
   while (positions.length > floor && stats.checked < positions.length && !stats.exhausted) {
     const j = stats.checked;
@@ -1363,7 +1471,7 @@ function atLeast(list, start) {
   return list[lo] ?? Infinity;
 }
 
-function embed(plan, index, meter, lookAhead) {
+function embed(plan, index, meter, lookAhead, bounds = null) {
   const { word, uses, release } = plan;
   const { ids, occurrences, previous, later, original, ranges, busy, b } = index;
   const k = word.length;
@@ -1375,14 +1483,24 @@ function embed(plan, index, meter, lookAhead) {
   }
   let right = 0;
 
+  // Fixed events use the uncompressed prefix. Otherwise the only deadline
+  // is leaving one input position per remaining step inside this region.
+  function earliest(j, start) {
+    return bounds ? Math.max(start, bounds.earliest[j]) : start;
+  }
+
+  function latest(j) {
+    return bounds ? bounds.latest[j] : right - (k - j);
+  }
+
   // If variable v takes page p here, its later uses need enough intervening
   // positions even when all other constraints are dropped.
   function spaced(v, page, i) {
     let last = v;
     for (const j of repeats[v]) {
       if (!meter.tick('bindings')) return false;
-      i = atLeast(occurrences[page], i + j - last);
-      if (i > right - (k - j)) return false;
+      i = atLeast(occurrences[page], earliest(j, i + j - last));
+      if (i > latest(j)) return false;
       last = j;
     }
     return true;
@@ -1393,8 +1511,8 @@ function embed(plan, index, meter, lookAhead) {
   function fitsWindows(start) {
     for (let v = k - 1; v >= 0; --v) {
       if (uses[v] < 2) continue;
-      const end = right - (k - v);
-      let i = start + v;
+      const end = latest(v);
+      let i = earliest(v, start + v);
       for (; i <= end; ++i) {
         if (!meter.tick('bindings')) return false;
         if (later[i] + 1 >= uses[v] && spaced(v, ids[i], i)) break;
@@ -1413,9 +1531,11 @@ function embed(plan, index, meter, lookAhead) {
     seen.clear();
     for (let j = step + 1; j < k; ++j) {
       const v = word[j];
-      const end = right - (k - j);
+      const end = latest(j);
+      at = earliest(j, at);
       const single = v === j && uses[v] === 1;
-      if (!single || seen.size === b + 1) seen.clear();
+      // An exchange inside a run must never displace a fixed input item.
+      if (!single || seen.size === b + 1 || (bounds && bounds.forced[j] >= 0)) seen.clear();
       if (v <= step) {
         if (!meter.tick('bindings')) return false;
         at = atLeast(occurrences[values[v]], at);
@@ -1439,7 +1559,8 @@ function embed(plan, index, meter, lookAhead) {
 
   function bind(step, start) {
     if (step === k) return true;
-    const end = right - (k - step);
+    start = earliest(step, start);
+    const end = latest(step);
     const variable = word[step];
     if (step !== variable) {
       // A bound page is forced. Its earliest occurrence leaves the largest suffix.
@@ -1491,13 +1612,16 @@ return { embed };
 modules['src/scope.mjs'] = (() => {
 // Safe preprocessing for the *exact* search. A greedy deletion need not
 // preserve a shortest solution. These three reductions do. See docs/search.md.
-function indexTrace(trace, a, b, floor) {
+function indexTrace(trace, a, b, floor, target = null) {
   const runs = [];
   const frequency = new Uint32Array(trace.labels.length);
-  for (let i = 0; i < trace.ids.length; ++i) {
+  // With a required event, do NOT rename/delete equivalent visits. A
+  // prescribed index must stay available. Keep the whole prefix intact.
+  const length = target ? target.revisit : trace.ids.length;
+  for (let i = 0; i < length; ++i) {
     const page = trace.ids[i];
     // Two adjacent equal references can contribute at most one useful step.
-    if (i && trace.ids[i - 1] === page) continue;
+    if (!target && i && trace.ids[i - 1] === page) continue;
     ++frequency[page];
     runs.push(i);
   }
@@ -1512,7 +1636,7 @@ function indexTrace(trace, a, b, floor) {
     singletons = frequency[page] === 1 ? singletons + 1 : 0;
     // Any b selected singletons in a row flush BOTH queues. They have no
     // future references and each adds the same fault to both sides.
-    if (singletons > b) continue;
+    if (!target && singletons > b) continue;
     const list = occurrences[page] ??= [];
     previous.push(list.length ? list[list.length - 1] : -1);
     list.push(ids.length);
@@ -1525,6 +1649,16 @@ function indexTrace(trace, a, b, floor) {
   // an optimum lies wholly in one part. Even a non-anomalous part can win.
   const ranges = [];
   const later = new Uint32Array(ids.length);
+  const busy = new Uint16Array(frequency.length);
+  const index = { ids, occurrences, previous, later, original, ranges, busy, b };
+  for (const list of occurrences) {
+    if (!list) continue;
+    for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
+  }
+  if (target) {
+    ranges.push({ start: 0, end: length });
+    return index;
+  }
   const needed = b - a + 1;
   let start = 0, last = 0, unique = 0, twice = 0, thrice = 0;
   for (let i = 0; i < ids.length; ++i) {
@@ -1534,7 +1668,6 @@ function indexTrace(trace, a, b, floor) {
       twice += list.length >= 2;
       thrice += list.length >= 3;
       last = Math.max(last, list[list.length - 1]);
-      for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
     }
     if (i !== last) continue;
     // The proof in docs/bound.md needs m distinct matched pages (at least
@@ -1545,8 +1678,7 @@ function indexTrace(trace, a, b, floor) {
     start = i + 1;
     unique = twice = thrice = 0;
   }
-  const busy = new Uint16Array(frequency.length);
-  return { ids, occurrences, previous, later, original, ranges, busy, b };
+  return index;
 }
 return { indexTrace };
 })();
@@ -1648,6 +1780,7 @@ modules['src/search.mjs'] = (() => {
 const { embed } = modules['src/bind.mjs'];
 const { indexTrace } = modules['src/scope.mjs'];
 const { enumeratePlans } = modules['src/plans.mjs'];
+const { crossingWindow } = modules['src/crossing.mjs'];
 
 const DEFAULT_SEARCH_LIMIT = 250_000;
 const MAX_SEARCH_LIMIT = 2_000_000;
@@ -1672,12 +1805,12 @@ function searchMeter(limit) {
 
 // Search the full original, never just the greedy candidate. Only completed
 // lengths can advance the lower bound on the optimum for this specific input.
-function improve(log, candidate, meter) {
+function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
   const index = upper > candidate.floor && meter.limit
-    ? indexTrace(log.trace, a, b, candidate.floor) : null;
+    ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   let positions = candidate.positions;
   let floor = candidate.floor;
@@ -1687,7 +1820,9 @@ function improve(log, candidate, meter) {
       break;
     }
     enumeratePlans(a, b, floor, meter, (plan) => {
-      const found = embed(plan, index, meter, floor > MAX_GENERAL_DEPTH);
+      const bounds = target ? crossingWindow(plan, a, b, target) : null;
+      if (target && !bounds) return;
+      const found = embed(plan, index, meter, floor > MAX_GENERAL_DEPTH, bounds);
       if (found) {
         positions = found;
         meter.stopped = 'found';
@@ -1713,6 +1848,7 @@ modules['src/analyze.mjs'] = (() => {
 const { lruProfile } = modules['src/lru.mjs'];
 const { minimumLength } = modules['src/bounds.mjs'];
 const { explain } = modules['src/explain.mjs'];
+const { crossingOf, sameCrossing } = modules['src/crossing.mjs'];
 const { parseTrace, validateRange, subsequence } = modules['src/input.mjs'];
 const { fifoCurve, anomalies } = modules['src/fifo.mjs'];
 const { replay } = modules['src/replay.mjs'];
@@ -1744,17 +1880,23 @@ function analyze(text, options = {}) {
     maximum, fifo, lru: lruProfile(trace, maximum), pairs, a, b, delta, original,
     explanation: explain(original), bound: minimumLength(a, b), evidence: null,
   };
-  const greedy = reduce(original, options);
+  const target = options.keepCrossing ? crossingOf(original, result.explanation) : null;
+  result.goal = options.keepCrossing ? 'crossing' : 'anomaly';
+  const greedy = reduce(original, options, target);
   if (greedy) {
-    const candidate = improve(original, greedy, meter);
+    const candidate = improve(original, greedy, meter, target);
     // Never splice states from the source replay. Validate order and start
     // both queues cold, even on a budget cutoff.
     const selection = inspectSelection(result, candidate.positions);
     if (selection.delta <= 0 || candidate.positions.length < candidate.floor) {
       throw new Error('证据复核失败，已停止输出。');
     }
+    const event = crossingOf(selection.log, selection.explanation);
+    if (target && (!sameCrossing(event, target) || selection.log.firstCross !== candidate.positions.length)) {
+      throw new Error('原事件复核失败，已停止输出。');
+    }
     result.evidence = {
-      ...candidate, ...selection,
+      ...candidate, ...selection, event, target,
       greedy: { status: greedy.status, positions: greedy.positions },
     };
   }
@@ -1776,14 +1918,30 @@ function touch(queue, capacity, page) {
   return next;
 }
 
-function auditSubsets(pages, a, b) {
+// Check a pinned event by looking backwards through explicit queue histories.
+// No symbolic step or matching window is used in the audit.
+function matchesEvent(path, goal) {
+  const last = path.at(-1);
+  if (last.at !== goal.revisit || last.page !== goal.page) return false;
+  let small, large, eviction;
+  for (let j = path.length - 2; j >= 0; --j) {
+    const item = path[j];
+    if (item.delta > 0) return false;
+    if (item.page === goal.page && item.left) small ??= item.at;
+    if (item.page === goal.page && item.right) large ??= item.at;
+    if (item.evicted === goal.page) eviction ??= item.at;
+  }
+  return small === goal.smallLoad && large === goal.largeLoad && eviction === goal.eviction;
+}
+
+function auditSubsets(pages, a, b, target = null, positions = null) {
   if (pages.length > MAX_AUDIT) throw new RangeError(`独立穷举最多支持 ${MAX_AUDIT} 项。`);
   const histogram = Array(pages.length + 1).fill(0);
-  const chosen = [];
+  const chosen = [], path = [];
   let tested = 0, best = null, required = [];
   function extend(start, small, large, delta) {
     ++tested;
-    if (delta > 0) {
+    if (delta > 0 && (!target || matchesEvent(path, target))) {
       ++histogram[chosen.length];
       if (!best || chosen.length < best.length) {
         best = chosen.slice();
@@ -1795,9 +1953,16 @@ function auditSubsets(pages, a, b) {
     for (let i = start; i < pages.length; ++i) {
       const left = touch(small, a, pages[i]);
       const right = touch(large, b, pages[i]);
+      const next = delta + Number(right !== large) - Number(left !== small);
+      if (target) path.push({
+        at: (positions ? positions[i] : i) + 1, page: pages[i], delta: next,
+        left: left !== small, right: right !== large,
+        evicted: right !== large && large.length === b ? large[0] : null,
+      });
       chosen.push(i);
-      extend(i + 1, left, right, delta + Number(right !== large) - Number(left !== small));
+      extend(i + 1, left, right, next);
       chosen.pop();
+      if (target) path.pop();
     }
   }
   extend(0, [], [], 0);
@@ -1813,10 +1978,10 @@ const { auditSubsets } = modules['src/subsets.mjs'];
 function compute(task) {
   try {
     if (task.type === 'audit') {
-      const { pages, greedy, a, b } = task;
+      const { pages, greedy, a, b, target, positions } = task;
       return { value: {
-        full: auditSubsets(pages, a, b),
-        greedy: greedy ? auditSubsets(greedy, a, b) : null,
+        full: auditSubsets(pages, a, b, target),
+        greedy: greedy ? auditSubsets(greedy, a, b, target, positions) : null,
       } };
     }
     return { value: analyze(task.text, task.options) };
@@ -1865,6 +2030,7 @@ return { compute, runTask };
 
 modules['src/format.mjs'] = (() => {
 const { frame } = modules['src/replay.mjs'];
+const { crossingOf, sameCrossing } = modules['src/crossing.mjs'];
 
 function signed(x) {
   return x > 0 ? '+' + x : String(x);
@@ -1884,6 +2050,12 @@ function* formatSteps(log) {
 }
 
 function certainty(evidence) {
+  if (evidence.target) {
+    if (evidence.status === 'bound') return '保留原反超时已证最短，也达到无约束下界';
+    if (evidence.status === 'exact') return '已证保留原反超条件下最短';
+    if (evidence.status === 'single') return '再删任一项都无法保留原反超，未证条件下最短';
+    return `已验证保留原反超，单删已检查 ${evidence.stats.checked}/${evidence.positions.length} 项`;
+  }
   if (evidence.status === 'bound') return '已证全局最短，达到理论下界';
   if (evidence.status === 'exact') return '已证全局最短，已排除本输入中的所有更短解';
   if (evidence.status === 'single') return '已验证再删任一项都会失效，未证全局最短';
@@ -1895,6 +2067,7 @@ function summary(result) {
   const pagesOf = (log) => Array.from(log.trace.ids, (id) => original.trace.labels[id]);
   return {
     schema: 'cachescope/1',
+    goal: result.goal,
     pages: pagesOf(original),
     length: original.trace.ids.length,
     unique: original.trace.labels.length,
@@ -1905,6 +2078,7 @@ function summary(result) {
     firstCross: original.firstCross,
     evidence: evidence ? {
       status: evidence.status,
+      event: evidence.event,
       floor: evidence.floor,
       stats: evidence.stats,
       search: evidence.search,
@@ -1955,7 +2129,13 @@ function* formatResult(result, steps = false) {
   if (result.bound === null) yield '所选容量在此模型中不可能出现扩容异常。';
   else yield `该容量对在任意冷启动记录中至少需要 ${result.bound} 次访问才可能出现异常。`;
   if (data.evidence) {
-    const { pages, positions, small, large, stats, search, floor } = data.evidence;
+    const { pages, positions, small, large, stats, search, floor, event } = data.evidence;
+    const source = crossingOf(result.original, result.explanation);
+    if (result.goal === 'crossing') {
+      yield `固定首次反超。页 ${source.page} 的小侧装入、大侧装入、大侧逐出和重访原位为 ${source.smallLoad}、${source.largeLoad}、${source.eviction}、${source.revisit}。`;
+    } else if (!sameCrossing(event, source)) {
+      yield `证据的首次反超事件已改变（页 ${event.page}，原第 ${event.revisit} 项）。用 --keep-crossing 可固定原事件。`;
+    }
     yield `证据 ${length}→${pages.length} 项，重新冷启动缺页 ${small}→${large}。${certainty(result.evidence)}。`;
     yield `原下标（从 1 起） ${preview(positions)}`;
     yield `页号 ${preview(pages)}`;
@@ -1963,7 +2143,7 @@ function* formatResult(result, steps = false) {
     yield `精确搜索尝试 ${search.plans} 个动作序列，已用 ${search.states + search.bindings}/${search.limit} 次操作。`;
     if (search.stop === 'budget' || search.stop === 'depth') {
       const cause = search.stop === 'budget' ? '操作预算' : '深度上限';
-      yield `搜索达到${cause}。此输入最短长度仍在 [${floor}, ${pages.length}] 内。`;
+      yield `搜索达到${cause}。当前目标下的最短长度仍在 [${floor}, ${pages.length}] 内。`;
     }
   }
   if (steps) {
@@ -2140,10 +2320,10 @@ function connectForm({ onSubmit, onEdit }) {
     if (!(search >= 0 && search <= MAX_SEARCH_LIMIT)) {
       throw new Error(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
     }
-    return { maximum, pair, limit, search };
+    return { maximum, pair, limit, search, keepCrossing: $('keep').checked };
   }
 
-  function run() {
+  function run(previous = null) {
     invalidate('正在扫描容量并核验记录…');
     try {
       const spec = $('sample').value === 'matrix' ? {
@@ -2152,7 +2332,7 @@ function connectForm({ onSubmit, onEdit }) {
       if (spec) $('trace').value = matrixText(spec);
       const settings = options();
       markBusy(true);
-      onSubmit($('trace').value, settings, spec);
+      onSubmit($('trace').value, settings, spec, previous);
     } catch (error) {
       fail(error.message);
     }
@@ -2172,6 +2352,11 @@ function connectForm({ onSubmit, onEdit }) {
     run();
   }
 
+  function switchGoal(result) {
+    $('keep').checked = result.goal !== 'crossing';
+    run(result.evidence.positions.length);
+  }
+
   function resetBudgets() {
     $('limit').value = DEFAULT_REPLAY_LIMIT;
     $('search').value = DEFAULT_SEARCH_LIMIT;
@@ -2186,6 +2371,7 @@ function connectForm({ onSubmit, onEdit }) {
 
   function load(name) {
     configure(name);
+    $('keep').checked = false;
     if (name === 'custom') {
       invalidate();
       $('trace').focus();
@@ -2238,6 +2424,7 @@ function connectForm({ onSubmit, onEdit }) {
     configure('custom');
     invalidate();
   };
+  $('keep').onchange = () => run();
   for (const id of ['maximum','small','large','limit','search','dimension','elements']) {
     $(id).oninput = () => invalidate();
     $(id).onkeydown = (event) => {
@@ -2271,7 +2458,7 @@ function connectForm({ onSubmit, onEdit }) {
     put('trace-size', number(r.original.trace.ids.length) + ' 项');
   }
 
-  return { load, compare, fail, complete };
+  return { load, compare, fail, complete, switchGoal };
 }
 return { connectForm };
 })();
@@ -2279,13 +2466,14 @@ return { connectForm };
 modules['web/diagnosis.mjs'] = (() => {
 const { inspectSelection } = modules['src/analyze.mjs'];
 const { signed } = modules['src/format.mjs'];
+const { crossingOf, sameCrossing } = modules['src/crossing.mjs'];
 const { $, put, show, node, button, number, kind } = modules['web/helpers.mjs'];
 
 function makeViews(r) {
   const raw = { id: 'raw', title: '原始记录', log: r.original, explanation: r.explanation, lru: r.lru };
   const e = r.evidence;
   if (!e) return { raw };
-  const final = { id: 'final', title: '保留证据', ...e };
+  const final = { id: 'final', title: e.target ? '原事件证据' : '保留证据', ...e };
   if (e.positions.length === r.original.trace.ids.length) return { raw };
   if (e.greedy.positions.length === e.positions.length) return { raw, final };
   const greedy = { id: 'greedy', title: '贪心删减', ...e.greedy,
@@ -2308,8 +2496,10 @@ function takeaway(r) {
   }
   if (e.status === 'partial' || e.status === 'single') {
     const reason = e.search.stop === 'depth' ? '达到深度上限' : '搜索预算用尽';
-    return `${reason}，最短长度仍在 ${e.floor}～${e.positions.length} 项之间。${e.status === 'partial' ? '单删未查完。' : '单删已查完。'}`;
+    return `${reason}，${e.target ? '此条件下的' : ''}最短长度仍在 ${e.floor}～${e.positions.length} 项之间。${e.status === 'partial' ? '单删未查完。' : '单删已查完。'}`;
   }
+  if (e.target) return `保留原反超时，${e.positions.length} 项已证最短。` +
+    (e.status === 'bound' ? '该长度也达到无约束下界。' : '所有更短的子集都无法保持这次反超。');
   if (e.positions.length === r.original.trace.ids.length) {
     return e.status === 'bound'
       ? `已证最短。原记录恰有 ${e.floor} 项，已达到这对容量的理论下界。`
@@ -2325,7 +2515,30 @@ function takeaway(r) {
     : `已排除本记录中的所有更短解。通用下界为 ${r.bound} 项。`;
 }
 
-function diagnosis(r, views, select) {
+function explainGoal(r, previous) {
+  const e = r.evidence;
+  const original = crossingOf(r.original,r.explanation);
+  const showChoice = e && (e.target || !sameCrossing(e.event, original));
+  show('event-goal', showChoice);
+  if (!showChoice) return;
+  const { page, smallLoad, largeLoad, eviction, revisit } = original;
+  if (e.target) {
+    const earlier = previous ? `自由复现为 ${previous} 项。` : '';
+    const when = smallLoad === largeLoad ? `原第 ${smallLoad} 项同时装入两侧`
+      : `原第 ${smallLoad} 项装入小侧，第 ${largeLoad} 项装入大侧`;
+    put('event-text', `${earlier}固定页 ${page}，${when}，第 ${eviction} 项被大侧淘汰，第 ${revisit} 项重访。`);
+    put('switch-goal', '恢复自由复现');
+  } else {
+    const e2 = e.event;
+    const change = e2.revisit === revisit
+      ? `页 ${page} 的装入或淘汰位置改变了。`
+      : `原记录首次反超在第 ${revisit} 项（页 ${page}），证据改在原第 ${e2.revisit} 项（页 ${e2.page}）。`;
+    put('event-text',change);
+    put('switch-goal', '保留原反超');
+  }
+}
+
+function diagnosis(r, views, select, previous) {
   const { a, b, delta, original, evidence, fifo } = r;
   put('meta', `原记录 · ${number(original.trace.ids.length)} 次访问 · ${number(original.trace.labels.length)} 种页`);
   put('outcome', delta > 0 ? 'FIFO 扩容异常' : '当前容量对无异常');
@@ -2349,7 +2562,8 @@ function diagnosis(r, views, select) {
     const left = node('span', 'stage-data');
     left.append(node('span', 'stage-name', view.title), node('strong', '', number(view.log.trace.ids.length)), ' 项');
     const right = node('span', 'stage-description');
-    if (view.id === 'final') right.textContent = kind(evidence.status);
+    if (view.id === 'final') right.textContent = evidence.status === 'exact' && evidence.target
+      ? '条件下最短' : kind(evidence.status);
     else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';
     else right.textContent = '全部访问';
     stage.append(left, right);
@@ -2357,11 +2571,12 @@ function diagnosis(r, views, select) {
   }
   put('takeaway', takeaway(r));
   const back = evidence && recoveredPositions(evidence);
-  if (back?.length === 1) {
+  if (!evidence?.target && back?.length === 1) {
     const at = back[0] + 1;
     $('takeaway').append(' ', button('原第 ' + at + ' 项', 'inline-step', () => select('raw',at)), '。');
   }
   put('inspect-label', evidence && all.length > 1 ? '对照删法' : '核验结果');
+  explainGoal(r,previous);
 }
 return { makeViews, recoveredPositions, diagnosis };
 })();
@@ -2820,7 +3035,7 @@ function choiceGrid(r) {
   const final = new Set(e?.positions);
   const all = Array.from({ length: n }, (_,i) => i);
   const manual = new Set(e ? greedy : all);
-  const counter = trialCounter(r.original);
+  const counter = trialCounter(r.original, e?.target);
   const section = block('按原下标重选', '点击任意一列切换保留状态。每次试选都从空队列重算。');
   const scroll = node('div','map-scroll');
   const map = node('div','map-grid');
@@ -2835,9 +3050,10 @@ function choiceGrid(r) {
   output.id = 'manual-result';
   function read() {
     const keep = all.filter((i) => manual.has(i));
-    const { small, large, delta } = counter(keep);
-    output.textContent = `${keep.length} 项 · 缺页 ${small} → ${large} · Δ ${signed(delta)}`;
-    output.classList.toggle('positive', delta > 0);
+    const { small, large, delta, matches } = counter(keep);
+    output.textContent = `${keep.length} 项 · 缺页 ${small} → ${large} · Δ ${signed(delta)}` +
+      (e?.target ? matches ? ' · 保留原反超' : ' · 未保留原反超' : '');
+    output.classList.toggle('positive', delta > 0 && (!e?.target || matches));
     for (const i of all) {
       cells[i].setAttribute('aria-pressed',String(manual.has(i)));
       cells[i].lastChild.textContent = manual.has(i) ? '✓' : '−';
@@ -2877,24 +3093,26 @@ function choiceGrid(r) {
   return section;
 }
 
-function tryDeletions(view) {
+function tryDeletions(view, target) {
   const { log } = view;
   const section = block('逐项试删 · ' + view.title);
-  const rows = deletionTable(log);
-  const count = rows.filter((r) => r.delta > 0).length;
-  const title = count ? `删去其中 ${count} 项的任意一项仍有正差。` : '没有一次能保持正差。';
+  const rows = deletionTable(log,target);
+  const count = rows.filter((r) => r.delta > 0 && (!target || r.matches)).length;
+  const goal = target ? '原反超' : '正差';
+  const title = count ? `有 ${count} 次能保持${goal}。` : `没有一次能保持${goal}。`;
   section.append(node('p','',`分别删除一项，共 ${rows.length} 次。${title}每格显示原位和删后总差。`));
   const board = node('div','deletions');
   const note = node('output', 'delete-out');
-  rows.forEach(({ small, large, delta },i) => {
+  rows.forEach(({ small, large, delta, matches },i) => {
     const t = origin(log,i+1), page = label(log,i+1);
-    const message = `只删原第 ${t} 项（页 ${page}），缺页 ${small} → ${large}，Δ ${signed(delta)}。`;
+    const message = `只删原第 ${t} 项（页 ${page}），缺页 ${small} → ${large}，Δ ${signed(delta)}。` +
+      (target ? matches ? '保留原反超。' : '未保留原反超。' : '');
     const cell = button('', 'delete-cell', () => {
       board.querySelector('[aria-pressed="true"]')?.removeAttribute('aria-pressed');
       cell.setAttribute('aria-pressed','true');
       note.textContent = message;
     }, message);
-    cell.append(node('small','', '#' + t), node('b', delta > 0 ? 'positive' : '',signed(delta)));
+    cell.append(node('small','', '#' + t), node('b', delta > 0 && (!target || matches) ? 'positive' : '',signed(delta)));
     board.append(cell);
   });
   board.firstChild.click();
@@ -2906,13 +3124,16 @@ function independent(r, dialog) {
   const pages = Array.from(r.original.trace.ids, (id) => r.original.trace.labels[id]);
   const e = r.evidence;
   const greedy = e && e.search.upper < pages.length ? Array.from(e.greedy.positions, (i) => pages[i]) : null;
-  const section = block('独立穷举', '不用下界和搜索剪枝。枚举全部下标子集，分别用朴素队列计数。');
+  const target = e?.target;
+  const section = block('独立穷举', '不用下界和搜索剪枝。枚举全部下标子集，分别用朴素队列计数。' +
+    (target ? '只统计保留原反超的解。' : ''));
   const out = node('div','audit-result');
   out.setAttribute('aria-live','polite');
   const run = button('核查 ' + number(2 ** pages.length) + ' 种保留方式', 'outline', () => {
     run.disabled = true;
     out.textContent = '正在逐个核查…';
-    const cancel = runTask({ type: 'audit', pages, greedy, a: r.a, b: r.b }, ({ value, error }) => {
+    const cancel = runTask({ type: 'audit', pages, greedy, a: r.a, b: r.b, target,
+      positions: e?.greedy.positions }, ({ value, error }) => {
       if (error) {
         out.textContent = error;
         run.disabled = false;
@@ -2925,12 +3146,12 @@ function independent(r, dialog) {
       out.replaceChildren(node('strong','',`全部 ${number(full.tested)} 种中，${result}`));
       if (first) {
         const hist = full.histogram.flatMap((c,k) => c ? [`${k} 项 × ${number(c)}`] : []);
-        out.append(node('p','', '正差子集　' + hist.join('　')));
+        out.append(node('p','', (target ? '保留事件的子集　' : '正差子集　') + hist.join('　')));
         if (reduced) {
           out.append(node('p','',`只在贪心结果里重选，${number(reduced.tested)} 种中最短 ${reduced.best.length} 项。`));
           const lost = full.required.filter((i) => !e.greedy.positions.includes(i));
           if (lost.length) out.append(node('p', 'highlight',
-            '所有全局最短解都需要被贪心删掉的原第 ' + lost.map((i) => i + 1).join('、') + ' 项。'));
+            '当前目标的所有最短解都需要被贪心删掉的原第 ' + lost.map((i) => i + 1).join('、') + ' 项。'));
         }
         if (!e) out.append(node('p','','子集正差与原记录总量判断分开。'));
       }
@@ -2987,7 +3208,7 @@ function openComparison(r, views, choose) {
   if (n <= 64) body.append(choiceGrid(r));
   if (n <= MAX_AUDIT) body.append(independent(r,dialog));
   const view = views.greedy ?? views.final ?? views.raw;
-  if (r.evidence && view.log.trace.ids.length <= MAX_TRIALS) body.append(tryDeletions(view));
+  if (r.evidence && view.log.trace.ids.length <= MAX_TRIALS) body.append(tryDeletions(view,r.evidence.target));
   if (r.evidence) body.append(saved(r));
   body.append(extra(r));
   dialog.showModal();
@@ -3020,12 +3241,13 @@ function start() {
       show('pending', true);
       put('pending', message);
     },
-    onSubmit(text, options, spec) {
+    onSubmit(text, options, spec, previous) {
       cancel = runTask({ text, options }, ({ error, value: r }) => {
         if (error) return form.fail(error);
         form.complete(r);
         const views = makeViews(r);
-        diagnosis(r, views, player.choose);
+        diagnosis(r, views, player.choose, previous);
+        $('switch-goal').onclick = () => form.switchGoal(r);
         renderCurve(r, form.compare);
         show('pending', false);
         show('chart-panel', true);

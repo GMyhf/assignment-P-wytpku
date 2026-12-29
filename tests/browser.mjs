@@ -169,6 +169,15 @@ async function matrix() {
   assert.equal(await el('#goto').inputValue(),'433');
   assert.equal(await text('#operation'),'读 B[12,11]');
   await shot('matrix');
+  await click('#switch-goal');
+  await done();
+  const fixed = await exported('matrix','--max','24','--keep-crossing');
+  assert.equal(fixed.evidence.event.page,69);
+  assert.equal(fixed.evidence.positions.length,50);
+  assert.equal(await text('#operation'),'读 B[12,11]');
+  await click('#switch-goal');
+  await done();
+  await click('#stage-raw');
   await click('#expand-queues');
   assert.equal(await el('#right-queue .slot').count(),23);
   assert.equal(await el('#left-queue .slot').count(),22);
@@ -192,6 +201,30 @@ async function matrix() {
   await done();
   assert.match(await text('#verdict'),/15 → 17 框/);
   console.log('PASS 11,988 accesses, equal JSON/CLI mapping, matrix order, expanded queues and nonadjacent pair');
+}
+
+async function fixedCrossing() {
+  await example('crossing');
+  assert.match(await text('#event-text'),/第 18 项.*页 6.*第 16 项.*页 5/);
+  await click('#switch-goal');
+  await done();
+  assert.match(await text('#takeaway'),/15 项已证最短/);
+  assert.match(await text('#event-text'),/自由复现为 12 项/);
+  assert.equal(await el('#stage-final .stage-description').innerText(),'条件下最短');
+  const data = await exported('crossing','--keep-crossing');
+  assert.equal(data.goal,'crossing');
+  assert.equal(data.evidence.positions.length,15);
+  await shot('crossing');
+  await click('#inspect');
+  assert.match(await text('#manual-result'),/保留原反超/);
+  await el('button:has-text("核查 262,144")').click();
+  await visible('.audit-result strong');
+  assert.match(await text('.audit-result'),/最短 15 项，最短解 2 个/);
+  await click('#comparison .close');
+  await click('#switch-goal');
+  await done();
+  assert.equal(await el('#stage-final strong').innerText(),'12');
+  console.log('PASS switch to same crossing and back, including a provably necessary extra three steps');
 }
 
 async function budgets() {
@@ -357,6 +390,7 @@ try {
   await primary();
   await replay();
   await matrix();
+  await fixedCrossing();
   await budgets();
   await editing();
   await layout();

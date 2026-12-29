@@ -76,6 +76,24 @@ class CertificateChecks(unittest.TestCase):
                 self.assertEqual(task.returncode, code, task.stderr)
                 self.assertNotIn("Traceback", task.stderr)
 
+    def test_pinned_events_and_unchanged_total(self):
+        d = report("crossing", "--keep-crossing")
+        notes, passed = verify(d)
+        self.assertTrue(passed)
+        self.assertIn("最短 15 项，最短解 2 个", " ".join(notes))
+        changed = report("crossing")
+        changed["goal"] = "crossing"
+        with self.assertRaisesRegex(ValueError, "未保留"):
+            verify(changed)
+        d["evidence"]["event"]["eviction"] += 1
+        with self.assertRaisesRegex(ValueError, "事件原位"):
+            verify(d)
+        same_size = report("matrix", "--max", 24)
+        same_size["goal"] = "crossing"
+        with self.assertRaisesRegex(ValueError, "未保留"):
+            verify(same_size)
+        self.assertTrue(verify(report("matrix", "--max", 24, "--keep-crossing"))[1])
+
 
 if __name__ == "__main__":
     unittest.main()

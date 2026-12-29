@@ -178,3 +178,8 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+@media (max-width: 660px) {
+  #event-goal { flex-wrap: wrap; }
+  #event-text { font-size: 13px; }
+}

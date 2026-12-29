@@ -57,7 +57,7 @@ function choiceGrid(r) {
   const final = new Set(e?.positions);
   const all = Array.from({ length: n }, (_,i) => i);
   const manual = new Set(e ? greedy : all);
-  const counter = trialCounter(r.original);
+  const counter = trialCounter(r.original, e?.target);
   const section = block('按原下标重选', '点击任意一列切换保留状态。每次试选都从空队列重算。');
   const scroll = node('div','map-scroll');
   const map = node('div','map-grid');
@@ -72,9 +72,10 @@ function choiceGrid(r) {
   output.id = 'manual-result';
   function read() {
     const keep = all.filter((i) => manual.has(i));
-    const { small, large, delta } = counter(keep);
-    output.textContent = `${keep.length} 项 · 缺页 ${small} → ${large} · Δ ${signed(delta)}`;
-    output.classList.toggle('positive', delta > 0);
+    const { small, large, delta, matches } = counter(keep);
+    output.textContent = `${keep.length} 项 · 缺页 ${small} → ${large} · Δ ${signed(delta)}` +
+      (e?.target ? matches ? ' · 保留原反超' : ' · 未保留原反超' : '');
+    output.classList.toggle('positive', delta > 0 && (!e?.target || matches));
     for (const i of all) {
       cells[i].setAttribute('aria-pressed',String(manual.has(i)));
       cells[i].lastChild.textContent = manual.has(i) ? '✓' : '−';
@@ -114,24 +115,26 @@ function choiceGrid(r) {
   return section;
 }
 
-function tryDeletions(view) {
+function tryDeletions(view, target) {
   const { log } = view;
   const section = block('逐项试删 · ' + view.title);
-  const rows = deletionTable(log);
-  const count = rows.filter((r) => r.delta > 0).length;
-  const title = count ? `删去其中 ${count} 项的任意一项仍有正差。` : '没有一次能保持正差。';
+  const rows = deletionTable(log,target);
+  const count = rows.filter((r) => r.delta > 0 && (!target || r.matches)).length;
+  const goal = target ? '原反超' : '正差';
+  const title = count ? `有 ${count} 次能保持${goal}。` : `没有一次能保持${goal}。`;
   section.append(node('p','',`分别删除一项，共 ${rows.length} 次。${title}每格显示原位和删后总差。`));
   const board = node('div','deletions');
   const note = node('output', 'delete-out');
-  rows.forEach(({ small, large, delta },i) => {
+  rows.forEach(({ small, large, delta, matches },i) => {
     const t = origin(log,i+1), page = label(log,i+1);
-    const message = `只删原第 ${t} 项（页 ${page}），缺页 ${small} → ${large}，Δ ${signed(delta)}。`;
+    const message = `只删原第 ${t} 项（页 ${page}），缺页 ${small} → ${large}，Δ ${signed(delta)}。` +
+      (target ? matches ? '保留原反超。' : '未保留原反超。' : '');
     const cell = button('', 'delete-cell', () => {
       board.querySelector('[aria-pressed="true"]')?.removeAttribute('aria-pressed');
       cell.setAttribute('aria-pressed','true');
       note.textContent = message;
     }, message);
-    cell.append(node('small','', '#' + t), node('b', delta > 0 ? 'positive' : '',signed(delta)));
+    cell.append(node('small','', '#' + t), node('b', delta > 0 && (!target || matches) ? 'positive' : '',signed(delta)));
     board.append(cell);
   });
   board.firstChild.click();
@@ -143,13 +146,16 @@ function independent(r, dialog) {
   const pages = Array.from(r.original.trace.ids, (id) => r.original.trace.labels[id]);
   const e = r.evidence;
   const greedy = e && e.search.upper < pages.length ? Array.from(e.greedy.positions, (i) => pages[i]) : null;
-  const section = block('独立穷举', '不用下界和搜索剪枝。枚举全部下标子集，分别用朴素队列计数。');
+  const target = e?.target;
+  const section = block('独立穷举', '不用下界和搜索剪枝。枚举全部下标子集，分别用朴素队列计数。' +
+    (target ? '只统计保留原反超的解。' : ''));
   const out = node('div','audit-result');
   out.setAttribute('aria-live','polite');
   const run = button('核查 ' + number(2 ** pages.length) + ' 种保留方式', 'outline', () => {
     run.disabled = true;
     out.textContent = '正在逐个核查…';
-    const cancel = runTask({ type: 'audit', pages, greedy, a: r.a, b: r.b }, ({ value, error }) => {
+    const cancel = runTask({ type: 'audit', pages, greedy, a: r.a, b: r.b, target,
+      positions: e?.greedy.positions }, ({ value, error }) => {
       if (error) {
         out.textContent = error;
         run.disabled = false;
@@ -162,12 +168,12 @@ function independent(r, dialog) {
       out.replaceChildren(node('strong','',`全部 ${number(full.tested)} 种中，${result}`));
       if (first) {
         const hist = full.histogram.flatMap((c,k) => c ? [`${k} 项 × ${number(c)}`] : []);
-        out.append(node('p','', '正差子集　' + hist.join('　')));
+        out.append(node('p','', (target ? '保留事件的子集　' : '正差子集　') + hist.join('　')));
         if (reduced) {
           out.append(node('p','',`只在贪心结果里重选，${number(reduced.tested)} 种中最短 ${reduced.best.length} 项。`));
           const lost = full.required.filter((i) => !e.greedy.positions.includes(i));
           if (lost.length) out.append(node('p', 'highlight',
-            '所有全局最短解都需要被贪心删掉的原第 ' + lost.map((i) => i + 1).join('、') + ' 项。'));
+            '当前目标的所有最短解都需要被贪心删掉的原第 ' + lost.map((i) => i + 1).join('、') + ' 项。'));
         }
         if (!e) out.append(node('p','','子集正差与原记录总量判断分开。'));
       }
@@ -224,7 +230,7 @@ export function openComparison(r, views, choose) {
   if (n <= 64) body.append(choiceGrid(r));
   if (n <= MAX_AUDIT) body.append(independent(r,dialog));
   const view = views.greedy ?? views.final ?? views.raw;
-  if (r.evidence && view.log.trace.ids.length <= MAX_TRIALS) body.append(tryDeletions(view));
+  if (r.evidence && view.log.trace.ids.length <= MAX_TRIALS) body.append(tryDeletions(view,r.evidence.target));
   if (r.evidence) body.append(saved(r));
   body.append(extra(r));
   dialog.showModal();

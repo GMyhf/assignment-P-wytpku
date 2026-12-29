@@ -376,3 +376,11 @@ h1 b { font-weight: 680; }
 .slots.expanded { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
 #expand-queues { font-size: 12.5px; }
 #operation:empty { display: none; }
+
+/* Optional constraint on the first crossing */
+.check { display: flex; align-items: center; gap: 7px; margin-bottom: 11px; cursor: pointer; }
+.check input[type="checkbox"] { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--green); cursor: pointer; }
+#event-goal { margin-top: 9px; padding-top: 10px; border-top: 1px solid var(--thin); }
+#event-text { color: var(--text); font-size: 13.5px; line-height: 1.6; }
+#switch-goal { min-height: 33px; font-size: 13px; flex: none; color: var(--green-deep); }
+#switch-goal:hover { background: var(--green-bg); }

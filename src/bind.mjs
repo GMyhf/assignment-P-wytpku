@@ -11,7 +11,7 @@ function atLeast(list, start) {
   return list[lo] ?? Infinity;
 }
 
-export function embed(plan, index, meter, lookAhead) {
+export function embed(plan, index, meter, lookAhead, bounds = null) {
   const { word, uses, release } = plan;
   const { ids, occurrences, previous, later, original, ranges, busy, b } = index;
   const k = word.length;
@@ -23,14 +23,24 @@ export function embed(plan, index, meter, lookAhead) {
   }
   let right = 0;
 
+  // Fixed events use the uncompressed prefix. Otherwise the only deadline
+  // is leaving one input position per remaining step inside this region.
+  function earliest(j, start) {
+    return bounds ? Math.max(start, bounds.earliest[j]) : start;
+  }
+
+  function latest(j) {
+    return bounds ? bounds.latest[j] : right - (k - j);
+  }
+
   // If variable v takes page p here, its later uses need enough intervening
   // positions even when all other constraints are dropped.
   function spaced(v, page, i) {
     let last = v;
     for (const j of repeats[v]) {
       if (!meter.tick('bindings')) return false;
-      i = atLeast(occurrences[page], i + j - last);
-      if (i > right - (k - j)) return false;
+      i = atLeast(occurrences[page], earliest(j, i + j - last));
+      if (i > latest(j)) return false;
       last = j;
     }
     return true;
@@ -41,8 +51,8 @@ export function embed(plan, index, meter, lookAhead) {
   function fitsWindows(start) {
     for (let v = k - 1; v >= 0; --v) {
       if (uses[v] < 2) continue;
-      const end = right - (k - v);
-      let i = start + v;
+      const end = latest(v);
+      let i = earliest(v, start + v);
       for (; i <= end; ++i) {
         if (!meter.tick('bindings')) return false;
         if (later[i] + 1 >= uses[v] && spaced(v, ids[i], i)) break;
@@ -61,9 +71,11 @@ export function embed(plan, index, meter, lookAhead) {
     seen.clear();
     for (let j = step + 1; j < k; ++j) {
       const v = word[j];
-      const end = right - (k - j);
+      const end = latest(j);
+      at = earliest(j, at);
       const single = v === j && uses[v] === 1;
-      if (!single || seen.size === b + 1) seen.clear();
+      // An exchange inside a run must never displace a fixed input item.
+      if (!single || seen.size === b + 1 || (bounds && bounds.forced[j] >= 0)) seen.clear();
       if (v <= step) {
         if (!meter.tick('bindings')) return false;
         at = atLeast(occurrences[values[v]], at);
@@ -87,7 +99,8 @@ export function embed(plan, index, meter, lookAhead) {
 
   function bind(step, start) {
     if (step === k) return true;
-    const end = right - (k - step);
+    start = earliest(step, start);
+    const end = latest(step);
     const variable = word[step];
     if (step !== variable) {
       // A bound page is forced. Its earliest occurrence leaves the largest suffix.

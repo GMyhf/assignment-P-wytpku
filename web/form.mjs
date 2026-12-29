@@ -41,10 +41,10 @@ export function connectForm({ onSubmit, onEdit }) {
     if (!(search >= 0 && search <= MAX_SEARCH_LIMIT)) {
       throw new Error(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
     }
-    return { maximum, pair, limit, search };
+    return { maximum, pair, limit, search, keepCrossing: $('keep').checked };
   }
 
-  function run() {
+  function run(previous = null) {
     invalidate('正在扫描容量并核验记录…');
     try {
       const spec = $('sample').value === 'matrix' ? {
@@ -53,7 +53,7 @@ export function connectForm({ onSubmit, onEdit }) {
       if (spec) $('trace').value = matrixText(spec);
       const settings = options();
       markBusy(true);
-      onSubmit($('trace').value, settings, spec);
+      onSubmit($('trace').value, settings, spec, previous);
     } catch (error) {
       fail(error.message);
     }
@@ -73,6 +73,11 @@ export function connectForm({ onSubmit, onEdit }) {
     run();
   }
 
+  function switchGoal(result) {
+    $('keep').checked = result.goal !== 'crossing';
+    run(result.evidence.positions.length);
+  }
+
   function resetBudgets() {
     $('limit').value = DEFAULT_REPLAY_LIMIT;
     $('search').value = DEFAULT_SEARCH_LIMIT;
@@ -87,6 +92,7 @@ export function connectForm({ onSubmit, onEdit }) {
 
   function load(name) {
     configure(name);
+    $('keep').checked = false;
     if (name === 'custom') {
       invalidate();
       $('trace').focus();
@@ -139,6 +145,7 @@ export function connectForm({ onSubmit, onEdit }) {
     configure('custom');
     invalidate();
   };
+  $('keep').onchange = () => run();
   for (const id of ['maximum','small','large','limit','search','dimension','elements']) {
     $(id).oninput = () => invalidate();
     $(id).onkeydown = (event) => {
@@ -172,5 +179,5 @@ export function connectForm({ onSubmit, onEdit }) {
     put('trace-size', number(r.original.trace.ids.length) + ' 项');
   }
 
-  return { load, compare, fail, complete };
+  return { load, compare, fail, complete, switchGoal };
 }

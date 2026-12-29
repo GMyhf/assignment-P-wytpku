@@ -29,3 +29,14 @@ test('CLI diagnoses invalid requests on stderr', () => {
     assert.match(result.stderr, /用法/);
   }
 });
+
+test('CLI distinguishes a new crossing from the constrained optimum', () => {
+  const normal = run(['examples/crossing.txt']);
+  assert.equal(normal.status,0);
+  assert.match(normal.stdout,/事件已改变/);
+  const fixed = run(['examples/crossing.txt','--keep-crossing']);
+  assert.equal(fixed.status,0);
+  assert.match(fixed.stdout,/18→15 项/);
+  assert.match(fixed.stdout,/保留原反超条件下最短/);
+  assert.doesNotMatch(fixed.stdout,/全局最短/);
+});

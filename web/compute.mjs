@@ -4,10 +4,10 @@ import { auditSubsets } from '../src/subsets.mjs';
 export function compute(task) {
   try {
     if (task.type === 'audit') {
-      const { pages, greedy, a, b } = task;
+      const { pages, greedy, a, b, target, positions } = task;
       return { value: {
-        full: auditSubsets(pages, a, b),
-        greedy: greedy ? auditSubsets(greedy, a, b) : null,
+        full: auditSubsets(pages, a, b, target),
+        greedy: greedy ? auditSubsets(greedy, a, b, target, positions) : null,
       } };
     }
     return { value: analyze(task.text, task.options) };

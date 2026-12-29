@@ -1,4 +1,5 @@
 import { frame } from './replay.mjs';
+import { crossingOf, sameCrossing } from './crossing.mjs';
 
 export function signed(x) {
   return x > 0 ? '+' + x : String(x);
@@ -18,6 +19,12 @@ export function* formatSteps(log) {
 }
 
 export function certainty(evidence) {
+  if (evidence.target) {
+    if (evidence.status === 'bound') return '保留原反超时已证最短，也达到无约束下界';
+    if (evidence.status === 'exact') return '已证保留原反超条件下最短';
+    if (evidence.status === 'single') return '再删任一项都无法保留原反超，未证条件下最短';
+    return `已验证保留原反超，单删已检查 ${evidence.stats.checked}/${evidence.positions.length} 项`;
+  }
   if (evidence.status === 'bound') return '已证全局最短，达到理论下界';
   if (evidence.status === 'exact') return '已证全局最短，已排除本输入中的所有更短解';
   if (evidence.status === 'single') return '已验证再删任一项都会失效，未证全局最短';
@@ -29,6 +36,7 @@ export function summary(result) {
   const pagesOf = (log) => Array.from(log.trace.ids, (id) => original.trace.labels[id]);
   return {
     schema: 'cachescope/1',
+    goal: result.goal,
     pages: pagesOf(original),
     length: original.trace.ids.length,
     unique: original.trace.labels.length,
@@ -39,6 +47,7 @@ export function summary(result) {
     firstCross: original.firstCross,
     evidence: evidence ? {
       status: evidence.status,
+      event: evidence.event,
       floor: evidence.floor,
       stats: evidence.stats,
       search: evidence.search,
@@ -89,7 +98,13 @@ export function* formatResult(result, steps = false) {
   if (result.bound === null) yield '所选容量在此模型中不可能出现扩容异常。';
   else yield `该容量对在任意冷启动记录中至少需要 ${result.bound} 次访问才可能出现异常。`;
   if (data.evidence) {
-    const { pages, positions, small, large, stats, search, floor } = data.evidence;
+    const { pages, positions, small, large, stats, search, floor, event } = data.evidence;
+    const source = crossingOf(result.original, result.explanation);
+    if (result.goal === 'crossing') {
+      yield `固定首次反超。页 ${source.page} 的小侧装入、大侧装入、大侧逐出和重访原位为 ${source.smallLoad}、${source.largeLoad}、${source.eviction}、${source.revisit}。`;
+    } else if (!sameCrossing(event, source)) {
+      yield `证据的首次反超事件已改变（页 ${event.page}，原第 ${event.revisit} 项）。用 --keep-crossing 可固定原事件。`;
+    }
     yield `证据 ${length}→${pages.length} 项，重新冷启动缺页 ${small}→${large}。${certainty(result.evidence)}。`;
     yield `原下标（从 1 起） ${preview(positions)}`;
     yield `页号 ${preview(pages)}`;
@@ -97,7 +112,7 @@ export function* formatResult(result, steps = false) {
     yield `精确搜索尝试 ${search.plans} 个动作序列，已用 ${search.states + search.bindings}/${search.limit} 次操作。`;
     if (search.stop === 'budget' || search.stop === 'depth') {
       const cause = search.stop === 'budget' ? '操作预算' : '深度上限';
-      yield `搜索达到${cause}。此输入最短长度仍在 [${floor}, ${pages.length}] 内。`;
+      yield `搜索达到${cause}。当前目标下的最短长度仍在 [${floor}, ${pages.length}] 内。`;
     }
   }
   if (steps) {

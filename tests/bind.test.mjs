@@ -28,16 +28,18 @@ function symbolic(x, a, b) {
   return { word, release, uses };
 }
 
-function possible(x, requested, a, b) {
+function possible(x, requested, a, b, pins = null) {
   const path = [];
   function visit(i) {
     if (path.length === requested.length) {
       return symbolic(path, a, b).word.every((id, j) => id === requested[j]);
     }
     if (x.length - i < requested.length - path.length) return false;
-    path.push(x[i]);
-    if (visit(i + 1)) return true;
-    path.pop();
+    if (!pins || pins[path.length] === -1 || pins[path.length] === i) {
+      path.push(x[i]);
+      if (visit(i + 1)) return true;
+      path.pop();
+    }
     return visit(i + 1);
   }
   return visit(0);
@@ -81,4 +83,38 @@ test('binding and optional look-ahead vs unpruned subsequence enumeration', () =
     }
   }
   assert.ok(yes > 1500 && yes < 4500);
+});
+
+test('fixed positions break exchange groups, including future singletons', () => {
+  const rng = generator(960173);
+  let wins = 0;
+  for (let i = 0; i < 10000; ++i) {
+    const a = rng(4)+1, b = a + 1 + rng(4);
+    const k = 4 + rng(8), n = k + rng(6);
+    const x = Array.from({length:n}, () => rng(10));
+    const choice = Array.from(x.keys());
+    while (choice.length > k) choice.splice(rng(choice.length), 1);
+    const sequence = i % 4 === 0 ? choice.map((j) => x[j]) :
+      i % 4 === 1 ? x.slice(-k) : Array.from({length:k}, () => rng(8));
+    const plan = symbolic(sequence, a, b);
+    const index = directIndex(x, b);
+    const forced = choice.map((j) => rng(3) === 0 ? j : -1);
+    const earliest = [], latest = [];
+    for (let j = 0; j < k; ++j) earliest[j] = forced[j] >= 0 ? forced[j] : (earliest[j-1] ?? -1) + 1;
+    for (let j = k-1; j >= 0; --j) latest[j] = forced[j] >= 0 ? forced[j] : (latest[j+1] ?? n) - 1;
+    const truth = possible(x, plan.word, a, b, forced);
+    wins += truth;
+    for (const look of [true,false]) {
+      const meter = searchMeter(250_000);
+      const answer = embed(plan,index,meter,look,{ forced, earliest, latest });
+      assert.equal(meter.stopped,null);
+      assert.equal(Boolean(answer),truth,JSON.stringify({ a,b,x,sequence,forced,look }));
+      assert.ok(index.busy.every((v) => !v));
+      if (answer) {
+        assert.ok(answer.every((t,j) => forced[j] === -1 || t === forced[j]));
+        assert.deepEqual(symbolic(Array.from(answer, (j) => x[j]),a,b).word,plan.word);
+      }
+    }
+  }
+  assert.ok(wins >= 2500 && wins <= 8500);
 });

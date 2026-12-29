@@ -21,12 +21,13 @@ export function start() {
       show('pending', true);
       put('pending', message);
     },
-    onSubmit(text, options, spec) {
+    onSubmit(text, options, spec, previous) {
       cancel = runTask({ text, options }, ({ error, value: r }) => {
         if (error) return form.fail(error);
         form.complete(r);
         const views = makeViews(r);
-        diagnosis(r, views, player.choose);
+        diagnosis(r, views, player.choose, previous);
+        $('switch-goal').onclick = () => form.switchGoal(r);
         renderCurve(r, form.compare);
         show('pending', false);
         show('chart-panel', true);

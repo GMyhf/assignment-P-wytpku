@@ -1,6 +1,7 @@
 import { lruProfile } from './lru.mjs';
 import { minimumLength } from './bounds.mjs';
 import { explain } from './explain.mjs';
+import { crossingOf, sameCrossing } from './crossing.mjs';
 import { parseTrace, validateRange, subsequence } from './input.mjs';
 import { fifoCurve, anomalies } from './fifo.mjs';
 import { replay } from './replay.mjs';
@@ -32,17 +33,23 @@ export function analyze(text, options = {}) {
     maximum, fifo, lru: lruProfile(trace, maximum), pairs, a, b, delta, original,
     explanation: explain(original), bound: minimumLength(a, b), evidence: null,
   };
-  const greedy = reduce(original, options);
+  const target = options.keepCrossing ? crossingOf(original, result.explanation) : null;
+  result.goal = options.keepCrossing ? 'crossing' : 'anomaly';
+  const greedy = reduce(original, options, target);
   if (greedy) {
-    const candidate = improve(original, greedy, meter);
+    const candidate = improve(original, greedy, meter, target);
     // Never splice states from the source replay. Validate order and start
     // both queues cold, even on a budget cutoff.
     const selection = inspectSelection(result, candidate.positions);
     if (selection.delta <= 0 || candidate.positions.length < candidate.floor) {
       throw new Error('证据复核失败，已停止输出。');
     }
+    const event = crossingOf(selection.log, selection.explanation);
+    if (target && (!sameCrossing(event, target) || selection.log.firstCross !== candidate.positions.length)) {
+      throw new Error('原事件复核失败，已停止输出。');
+    }
     result.evidence = {
-      ...candidate, ...selection,
+      ...candidate, ...selection, event, target,
       greedy: { status: greedy.status, positions: greedy.positions },
     };
   }

@@ -120,7 +120,24 @@ def selected(pages, positions):
     return result
 
 
-def exhaustive(pages, a, b):
+def original_event(event, positions):
+    if not event:
+        return None
+    fields = ("smallLoad", "largeLoad", "eviction", "revisit")
+    return dict(page=event["page"], **{k: positions[event[k] - 1] for k in fields})
+
+
+def accepts(pages, positions, a, b, target):
+    if not target:
+        return misses(pages, b) > misses(pages, a)
+    if not positions or positions[-1] != target["revisit"]:
+        return False
+    data, _, _ = details(pages, a, b)
+    return (data["firstCross"] == len(pages)
+            and original_event(data["explanation"]["crossing"], positions) == target)
+
+
+def exhaustive(pages, a, b, target=None, positions=None):
     """Enumerate all index subsets including equal-valued alternatives."""
     def count(seq, capacity):
         q, total = [], 0
@@ -134,17 +151,24 @@ def exhaustive(pages, a, b):
 
     hist = {}
     for k in range(len(pages) + 1):
-        n = sum(count(s, b) > count(s, a) for s in combinations(pages, k))
+        if not target:
+            n = sum(count(s, b) > count(s, a) for s in combinations(pages, k))
+        else:
+            n = 0
+            for subset in combinations(range(len(pages)), k):
+                seq = [pages[i] for i in subset]
+                if count(seq, b) > count(seq, a):
+                    n += accepts(seq, [positions[i] for i in subset], a, b, target)
         if n:
             hist[k] = n
     return hist
 
 
-def greedy_checks(e, pages, a, b, lower):
+def greedy_checks(e, pages, a, b, lower, target):
     greedy, stats = e["greedy"], e["stats"]
     kept = selected(pages, greedy["positions"])
     length = len(kept)
-    require(misses(kept, b) > misses(kept, a), "贪心结果没有总量异常")
+    require(accepts(kept, greedy["positions"], a, b, target), "贪心结果不满足目标")
     require(length >= lower, "贪心长度低于通用下界")
     limit = integer(stats["limit"], 0, 20_000_000, "删减预算")
     used = integer(stats["references"], 0, limit, "试验重放总访问数")
@@ -161,13 +185,16 @@ def greedy_checks(e, pages, a, b, lower):
     same("删减中断标记", stats["exhausted"], kind == "partial")
     for i in range(checked):
         trial = kept[:i] + kept[i + 1:]
-        require(misses(trial, b) <= misses(trial, a), f"贪心第 {i+1} 项实际可以删除")
+        at = greedy["positions"]
+        require(not accepts(trial, at[:i] + at[i + 1:], a, b, target), f"贪心第 {i+1} 项实际可以删除")
     return kept, kind, checked
 
 
 def verify(report, original=None):
     """Return printable audit details and whether an optimum was verified."""
     same("格式版本", report["schema"], "cachescope/1")
+    goal = report["goal"]
+    require(goal in ("anomaly", "crossing"), "未知的缩减目标")
     pages = report["pages"]
     require(type(pages) is list and 1 <= len(pages) <= 100_000, "页号数量无效")
     for p in pages:
@@ -197,12 +224,19 @@ def verify(report, original=None):
         return notes + ["所选容量对没有总量异常。"], False
 
     require(type(e) is dict and lower is not None, "正差必须给出证据和下界")
+    indices = range(1, len(pages) + 1)
+    target = original_event(report["explanation"]["crossing"], indices) if goal == "crossing" else None
     kept = selected(pages, e["positions"])
     same("证据页号", e["pages"], kept)
     left, right = check_replay(e, kept, a, b, maximum, "证据")
     require(right > left, "证据重放没有总量异常")
     same("证据缺页", [e["small"], e["large"]], [left, right])
-    greedy, kind, checked = greedy_checks(e, pages, a, b, lower)
+    event = original_event(e["explanation"]["crossing"], e["positions"])
+    same("证据事件原位", e["event"], event)
+    if target:
+        require(event == target and e["firstCross"] == len(kept), "未保留原记录首次反超事件")
+        notes.append("目标为保留首次反超。两次装入、逐出和重访均在原位，后文的最短性仅针对这一目标。")
+    greedy, kind, checked = greedy_checks(e, pages, a, b, lower, target)
     length = len(kept)
     floor = integer(e["floor"], lower, length, "当前下界")
     search = e["search"]
@@ -230,13 +264,14 @@ def verify(report, original=None):
                  f"证据 {length} 项，下标及页号吻合，冷启动 FIFO {left}→{right}。")
 
     if len(pages) <= 20:
-        counts = exhaustive(pages, a, b)
+        counts = exhaustive(pages, a, b, target, indices)
         optimum = min(counts)
         require(floor <= optimum <= length, "报告区间与穷举真值矛盾")
         notes.append(f"穷举 {2**len(pages)} 个下标子集，最短 {optimum} 项，"
                      f"最短解 {counts[optimum]} 个。")
         if len(greedy) < len(pages):
-            notes.append(f"只在贪心结果中重选，穷举得最短 {min(exhaustive(greedy, a, b))} 项。")
+            sub = exhaustive(greedy, a, b, target, e["greedy"]["positions"])
+            notes.append(f"只在贪心结果中重选，穷举得最短 {min(sub)} 项。")
         return notes, length == optimum
     if length == lower:
         return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], True

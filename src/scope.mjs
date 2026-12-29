@@ -1,12 +1,15 @@
 // Safe preprocessing for the *exact* search. A greedy deletion need not
 // preserve a shortest solution. These three reductions do. See docs/search.md.
-export function indexTrace(trace, a, b, floor) {
+export function indexTrace(trace, a, b, floor, target = null) {
   const runs = [];
   const frequency = new Uint32Array(trace.labels.length);
-  for (let i = 0; i < trace.ids.length; ++i) {
+  // With a required event, do NOT rename/delete equivalent visits. A
+  // prescribed index must stay available. Keep the whole prefix intact.
+  const length = target ? target.revisit : trace.ids.length;
+  for (let i = 0; i < length; ++i) {
     const page = trace.ids[i];
     // Two adjacent equal references can contribute at most one useful step.
-    if (i && trace.ids[i - 1] === page) continue;
+    if (!target && i && trace.ids[i - 1] === page) continue;
     ++frequency[page];
     runs.push(i);
   }
@@ -21,7 +24,7 @@ export function indexTrace(trace, a, b, floor) {
     singletons = frequency[page] === 1 ? singletons + 1 : 0;
     // Any b selected singletons in a row flush BOTH queues. They have no
     // future references and each adds the same fault to both sides.
-    if (singletons > b) continue;
+    if (!target && singletons > b) continue;
     const list = occurrences[page] ??= [];
     previous.push(list.length ? list[list.length - 1] : -1);
     list.push(ids.length);
@@ -34,6 +37,16 @@ export function indexTrace(trace, a, b, floor) {
   // an optimum lies wholly in one part. Even a non-anomalous part can win.
   const ranges = [];
   const later = new Uint32Array(ids.length);
+  const busy = new Uint16Array(frequency.length);
+  const index = { ids, occurrences, previous, later, original, ranges, busy, b };
+  for (const list of occurrences) {
+    if (!list) continue;
+    for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
+  }
+  if (target) {
+    ranges.push({ start: 0, end: length });
+    return index;
+  }
   const needed = b - a + 1;
   let start = 0, last = 0, unique = 0, twice = 0, thrice = 0;
   for (let i = 0; i < ids.length; ++i) {
@@ -43,7 +56,6 @@ export function indexTrace(trace, a, b, floor) {
       twice += list.length >= 2;
       thrice += list.length >= 3;
       last = Math.max(last, list[list.length - 1]);
-      for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
     }
     if (i !== last) continue;
     // The proof in docs/bound.md needs m distinct matched pages (at least
@@ -54,6 +66,5 @@ export function indexTrace(trace, a, b, floor) {
     start = i + 1;
     unique = twice = thrice = 0;
   }
-  const busy = new Uint16Array(frequency.length);
-  return { ids, occurrences, previous, later, original, ranges, busy, b };
+  return index;
 }

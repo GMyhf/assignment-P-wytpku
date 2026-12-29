@@ -29,6 +29,7 @@ make verify
 
 | 字段 | 含义 |
 |---|---|
+| `goal` | `anomaly` 自由复现，`crossing` [保留原首次反超事件](crossing.md)。以下证书和穷举均针对当前目标 |
 | `pages, length, unique` | 完整数值序列、访问数、不同页数 |
 | `maximum, fifo, lru, pairs` | 容量上限、两种策略的原序列缺页曲线、所有 FIFO 正差容量对 |
 | `a, b, delta, bound` | 选定的小容量、大容量、原记录最终大减小、该容量对在任何冷启动日志中的通用下界。不可行时下界为 `null` |
@@ -36,6 +37,7 @@ make verify
 | `explanation` | 正负事件数、配对数、首个未配对的正事件和反超事件的装入、淘汰及重访记录 |
 | `evidence` | 仅在选定对总差为正时生成，否则为 `null`。其内 `positions` 是原下标，`pages` 是证据页。`small, large, delta, lru`、事件步号和解释都来自重新冷启动 |
 | `evidence.greedy, evidence.stats` | 中间结果状态、原下标和删减预算。`checked` 是对最终贪心序列从头重查的项数，可能大于精确证据长度 |
+| `evidence.event` | 将证据首次反超的页、两次装入、逐出与重访映射回原位。固定目标还要逐项与原事件核对，并在最后一步首次反超 |
 | `evidence.search` | `lower` 为通用下界，`upper` 为贪心长度，`states + bindings` 是计费操作。`closed / found / budget / depth` 对应排尽更短层、找到解、用完操作、深度受限 |
 | `evidence.floor, evidence.status` | 当前最优长度的下界及保证。`bound` 达通用下界，`exact` 输入内最短，`single` 逐项不可约，`partial` 已验证有效但单删未查完 |
 

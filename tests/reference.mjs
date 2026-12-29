@@ -67,3 +67,26 @@ export function subsetCounts(pages, a, b) {
   visit(0);
   return counts;
 }
+
+// Map an actual crossing back by walking queue snapshots in reverse.
+// Inputs are the original pages and optional zero-based kept positions.
+export function sourceEvent(pages, a, b, positions = Array.from(pages.keys())) {
+  const kept = Array.from(positions, (i) => pages[i]);
+  const left = simpleReplay(kept, a), right = simpleReplay(kept, b);
+  const j = right.findIndex((entry,i) => entry.faults > left[i].faults);
+  if (j < 0) return null;
+  const page = kept[j];
+  const find = (predicate) => {
+    for (let i = j-1; i >= 0; --i) {
+      if (predicate(i)) return positions[i]+1;
+    }
+    throw new Error('Missing event in the independent snapshots');
+  };
+  return {
+    page,
+    smallLoad: find((i) => kept[i] === page && !left[i].hit),
+    largeLoad: find((i) => kept[i] === page && !right[i].hit),
+    eviction: find((i) => right[i].evicted === page),
+    revisit: positions[j]+1,
+  };
+}

@@ -38,7 +38,7 @@ new Script(script); // syntax check only
 if (/<\/script/i.test(script)) throw new Error('Unsafe closing tag inside bundle');
 
 const examples = {};
-for (const id of ['restore', 'classic', 'trap', 'two-turns', 'tie', 'budget']) {
+for (const id of ['restore', 'classic', 'trap', 'crossing', 'two-turns', 'tie', 'budget']) {
   examples[id] = read(`examples/${id}.txt`).trim();
 }
 const data = JSON.stringify(examples).replaceAll('<', '\\u003c');

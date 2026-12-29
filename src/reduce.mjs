@@ -6,8 +6,8 @@ export const MAX_REPLAY_LIMIT = 20_000_000;
 
 // A trial costs one unit for each reference processed by the pair of FIFOs.
 // The initial sweep and final verification always run outside this budget.
-function makeProbe(log, limit, stats) {
-  const count = trialCounter(log);
+function makeProbe(log, limit, stats, target) {
+  const count = trialCounter(log, target);
   return function probe(positions, dropStart = 0, dropEnd = 0) {
     const cost = positions.length - (dropEnd - dropStart);
     if (stats.references + cost > limit) {
@@ -16,7 +16,8 @@ function makeProbe(log, limit, stats) {
     }
     ++stats.trials;
     stats.references += cost;
-    return count(positions, dropStart, dropEnd).delta > 0;
+    const result = count(positions, dropStart, dropEnd);
+    return result.delta > 0 && (!target || result.matches);
   };
 }
 
@@ -27,8 +28,8 @@ function cut(positions, from, to) {
   return out;
 }
 
-function seed(log, guided) {
-  const end = guided ? log.firstCross : log.trace.ids.length;
+function seed(log, guided, target) {
+  const end = guided || target ? log.firstCross : log.trace.ids.length;
   const positions = new Uint32Array(end);
   let count = 0;
   for (let i = 0; i < end; ++i) {
@@ -72,7 +73,7 @@ function byBlocks(positions, floor, probe, stats) {
   return positions;
 }
 
-export function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } = {}) {
+export function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } = {}, target = null) {
   if (!Number.isInteger(limit) || limit < 0 || limit > MAX_REPLAY_LIMIT) {
     throw new RangeError(`缩减预算应为 0 至 ${MAX_REPLAY_LIMIT} 的整数。`);
   }
@@ -80,12 +81,12 @@ export function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } 
   if (log.large.loads.length <= log.small.loads.length) return null;
   const floor = minimumLength(log.small.capacity, log.large.capacity);
   if (floor === null) throw new Error('FIFO 总量与容量可行条件冲突。');
-  let positions = seed(log, method === 'guided');
+  let positions = seed(log, method === 'guided', target);
   const stats = {
     limit, seedLength: positions.length, references: 0, trials: 0,
     blocks: 0, singles: 0, checked: 0, exhausted: false,
   };
-  const probe = makeProbe(log, limit, stats);
+  const probe = makeProbe(log, limit, stats, target);
   if (method !== 'single') positions = byBlocks(positions, floor, probe, stats);
   while (positions.length > floor && stats.checked < positions.length && !stats.exhausted) {
     const j = stats.checked;

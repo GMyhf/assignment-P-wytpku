@@ -1,6 +1,7 @@
 import { embed } from './bind.mjs';
 import { indexTrace } from './scope.mjs';
 import { enumeratePlans } from './plans.mjs';
+import { crossingWindow } from './crossing.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
@@ -25,12 +26,12 @@ export function searchMeter(limit) {
 
 // Search the full original, never just the greedy candidate. Only completed
 // lengths can advance the lower bound on the optimum for this specific input.
-export function improve(log, candidate, meter) {
+export function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
   const index = upper > candidate.floor && meter.limit
-    ? indexTrace(log.trace, a, b, candidate.floor) : null;
+    ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   let positions = candidate.positions;
   let floor = candidate.floor;
@@ -40,7 +41,9 @@ export function improve(log, candidate, meter) {
       break;
     }
     enumeratePlans(a, b, floor, meter, (plan) => {
-      const found = embed(plan, index, meter, floor > MAX_GENERAL_DEPTH);
+      const bounds = target ? crossingWindow(plan, a, b, target) : null;
+      if (target && !bounds) return;
+      const found = embed(plan, index, meter, floor > MAX_GENERAL_DEPTH, bounds);
       if (found) {
         positions = found;
         meter.stopped = 'found';
