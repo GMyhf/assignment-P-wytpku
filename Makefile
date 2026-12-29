@@ -53,6 +53,21 @@ build/workloads: experiments/workloads.cpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) $< -o $@
 
+.PHONY: workloads-sample workloads workload-audit
+workloads-sample: build/workloads
+	node experiments/check-workloads.mjs
+	node experiments/workloads.mjs --sample
+
+workload-audit:
+	mkdir -p build
+	python3 experiments/workload-summary.py > build/workload-summary.md
+	diff -u experiments/results/workload/summary.md build/workload-summary.md
+
+workloads: build/workloads workload-audit
+	node experiments/workloads.mjs
+	cmp experiments/results/workload/cases.csv build/workload/cases.csv
+	cmp experiments/results/workload/evidence.csv build/workload/evidence.csv
+
 .PHONY: verify
 verify:
 	python3 -m unittest discover -s tests -p 'verify_test.py' -v
