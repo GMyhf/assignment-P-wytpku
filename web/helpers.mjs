@@ -59,3 +59,11 @@ export function kind(status) {
   if (status === 'single') return '单删不可约';
   return '已验有效';
 }
+
+export function shape(svg, type, attributes, text) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', type);
+  for (const [key,value] of Object.entries(attributes)) el.setAttribute(key, String(value));
+  if (text != null) el.textContent = text;
+  svg.append(el);
+  return el;
+}

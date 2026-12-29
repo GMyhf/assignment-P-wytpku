@@ -1,0 +1,63 @@
+/* A trajectory concerns one replay. Other results stay behind the dialog. */
+.history-link { margin-left: auto; color: var(--green-deep); padding: 4px 6px; }
+#history { width: min(94%,912px); }
+#history .dialog-body { padding-top: 15px; }
+#history-story { text-wrap: balance; }
+#history strong { font-size: 14px; font-weight: 620; color: var(--ink); }
+.history-chart {
+  margin-top: 14px;
+  padding: 13px 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfcfd;
+}
+.chart-top, .run-tools, .history-selected { flex-wrap: wrap; }
+#history-extremes { display: flex; flex-wrap: wrap; gap: 3px 15px; margin-top: 4px; font-size: 13px; }
+.zoom-tools { gap: 5px; }
+.zoom-tools button { min-height: 31px; padding: 0 11px; font-size: 13px; }
+#delta-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 7px;
+  cursor: crosshair;
+  font-size: 12px;
+  fill: var(--muted);
+  user-select: none;
+}
+#delta-plot .positive-area { fill: #fff2e9; }
+#delta-plot .baseline { stroke: #9eb1bb; stroke-dasharray: 4 3; }
+#delta-plot .series { fill: none; stroke: #1b5965; stroke-width: 1.6; stroke-linejoin: round; }
+#delta-plot .positive-strip { stroke: #d15b25; stroke-width: 4; }
+#delta-plot .cursor { stroke: #33475e; stroke-width: 1.1; stroke-dasharray: 3 3; }
+#delta-plot .current-dot { stroke: white; fill: #183449; stroke-width: 1.8; }
+#history-hint { margin-top: 6px; }
+#history-hint::before {
+  display: inline-block;
+  content: '';
+  width: 12px;
+  height: 4px;
+  background: #d15b25;
+  border-radius: 2px;
+  margin: 0 6px 3px 0;
+}
+.history-pick { margin: 12px 0; }
+.history-pick .outline { padding: 0; width: 34px; min-height: 32px; flex: none; }
+#history-step { flex: 1; min-width: 0; accent-color: var(--green); cursor: pointer; }
+#history-readout { min-width: 0; }
+#history-readout b, #history-readout span { display: block; }
+#history-readout span { font-size: 13px; color: var(--text); }
+#history-go { padding: 0 19px; }
+#history-run { border-top: 1px solid var(--thin); margin-top: 14px; padding-top: 12px; }
+#history-run p { margin-top: 5px; font-size: 13.5px; }
+.run-tools .row { gap: 18px; }
+@media (max-width: 660px) {
+  #history .dialog-body { padding: 11px 12px 16px; }
+  #history .dialog-body p { font-size: 13px; }
+  .history-chart { padding: 10px 7px; margin-top: 9px; }
+  .chart-top, .history-selected, .run-tools { gap: 6px; }
+  .history-pick { margin: 9px 0; }
+  #history-go { min-height: 34px; font-size: 13px; }
+  #history-run { margin-top: 9px; padding-top: 9px; }
+  .history-link { margin-left: 0; }
+}

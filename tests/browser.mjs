@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { checkAlignment } from './browser-alignment.mjs';
 import { checkImports } from './browser-imports.mjs';
+import { checkHistory } from './browser-history.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -553,6 +554,7 @@ try {
   await budgets();
   await editing();
   await checkImports({page,example,compare,done,input,shot,exported});
+  await checkHistory({page,example,done,shot,size});
   await layout();
   await fallback();
   assert.deepEqual(errors,[]);

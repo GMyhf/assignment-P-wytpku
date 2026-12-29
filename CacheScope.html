@@ -780,6 +780,70 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
   .align-table.wide-pages td { min-width: 0; display: grid; place-items: center stretch; }
   .align-table.wide-pages .aligned-step { height: 100%; }
 }
+
+/* A trajectory concerns one replay. Other results stay behind the dialog. */
+.history-link { margin-left: auto; color: var(--green-deep); padding: 4px 6px; }
+#history { width: min(94%,912px); }
+#history .dialog-body { padding-top: 15px; }
+#history-story { text-wrap: balance; }
+#history strong { font-size: 14px; font-weight: 620; color: var(--ink); }
+.history-chart {
+  margin-top: 14px;
+  padding: 13px 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfcfd;
+}
+.chart-top, .run-tools, .history-selected { flex-wrap: wrap; }
+#history-extremes { display: flex; flex-wrap: wrap; gap: 3px 15px; margin-top: 4px; font-size: 13px; }
+.zoom-tools { gap: 5px; }
+.zoom-tools button { min-height: 31px; padding: 0 11px; font-size: 13px; }
+#delta-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 7px;
+  cursor: crosshair;
+  font-size: 12px;
+  fill: var(--muted);
+  user-select: none;
+}
+#delta-plot .positive-area { fill: #fff2e9; }
+#delta-plot .baseline { stroke: #9eb1bb; stroke-dasharray: 4 3; }
+#delta-plot .series { fill: none; stroke: #1b5965; stroke-width: 1.6; stroke-linejoin: round; }
+#delta-plot .positive-strip { stroke: #d15b25; stroke-width: 4; }
+#delta-plot .cursor { stroke: #33475e; stroke-width: 1.1; stroke-dasharray: 3 3; }
+#delta-plot .current-dot { stroke: white; fill: #183449; stroke-width: 1.8; }
+#history-hint { margin-top: 6px; }
+#history-hint::before {
+  display: inline-block;
+  content: '';
+  width: 12px;
+  height: 4px;
+  background: #d15b25;
+  border-radius: 2px;
+  margin: 0 6px 3px 0;
+}
+.history-pick { margin: 12px 0; }
+.history-pick .outline { padding: 0; width: 34px; min-height: 32px; flex: none; }
+#history-step { flex: 1; min-width: 0; accent-color: var(--green); cursor: pointer; }
+#history-readout { min-width: 0; }
+#history-readout b, #history-readout span { display: block; }
+#history-readout span { font-size: 13px; color: var(--text); }
+#history-go { padding: 0 19px; }
+#history-run { border-top: 1px solid var(--thin); margin-top: 14px; padding-top: 12px; }
+#history-run p { margin-top: 5px; font-size: 13.5px; }
+.run-tools .row { gap: 18px; }
+@media (max-width: 660px) {
+  #history .dialog-body { padding: 11px 12px 16px; }
+  #history .dialog-body p { font-size: 13px; }
+  .history-chart { padding: 10px 7px; margin-top: 9px; }
+  .chart-top, .history-selected, .run-tools { gap: 6px; }
+  .history-pick { margin: 9px 0; }
+  #history-go { min-height: 34px; font-size: 13px; }
+  #history-run { margin-top: 9px; padding-top: 9px; }
+  .history-link { margin-left: 0; }
+}
 </style>
 </head>
 <body>
@@ -983,6 +1047,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
       <p>自动选择最终差值最大的正差容量对，平局时先选跨度较小的，再选小容量较小的。若没有正差，默认显示 3→4（上限不足时为 1→2）。设置里可指定任意两种容量。</p>
       <h3>再跟着页号走</h3>
       <p>点时间轴上的页，或用键盘 ← → 单步移动。每列的 Δ 是访问后的累计值。先看两边第一次命中结果不同，再看何时仅大侧缺页，最后找累计差第一次为正的位置。三件事可以发生在不同的步。</p>
+      <p>点“全程 Δ”查看当前轨迹的累计缺页差。它可能多次转正又追平。可在各个正差段之间跳转，放大一段，再回到队列核对这一步。原记录和短证据各有独立的走势。</p>
       <p>选“贪心”或“证据”时，两条队列都会从空开始。原位从 1 起，只说明页从哪里来。点原位链接能在两次执行间对照。同一项可能从命中变成缺页。</p>
       <h3>要保留原来的反超吗？</h3>
       <p>默认只保留整条记录的大侧缺页更多这个性质，可能换一页或换一次访问。选择“保留原反超”会让证据在原来首次反超的重访步结束，并保留该页最近装入两侧队列和被大侧淘汰的原位置。此时只比较符合这个条件的解。试试“取舍”示例，查看 12 项与 15 项的差别。</p>
@@ -996,6 +1061,50 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
       <p>矩阵乘法和分块转置的行列编号从 0 起。转置按 8×8 小块读 59×14 的 A，写入 14×59 的 B，每页 20 个元素。</p>
       <p>全部计算在当前设备内完成，不保存历史输入。导出 JSON 含完整数值页号，可用仓库的 <code>python3 tools/verify.py</code> 独立复查。请只分享允许公开的记录。</p>
       <p class="hint">经典样例和现象见 Bélády 等（1969）及 Fornai 与 Iványi（2010）。项目 README 记录来源、模型、证明和 AI 协作范围。</p>
+    </div>
+  </dialog>
+  <dialog id="history" aria-labelledby="history-title">
+    <div class="dialog-title row">
+      <h2 id="history-title">全程累计缺页差</h2>
+      <button class="plain close" aria-label="关闭全程差值" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <p id="history-story"></p>
+      <div class="history-chart">
+        <div class="row chart-top">
+          <div>
+            <strong id="history-range"></strong>
+            <div id="history-extremes"></div>
+          </div>
+          <div class="row zoom-tools">
+            <button class="outline" id="narrow">放大</button>
+            <button class="outline" id="widen">缩小</button>
+            <button class="outline" id="whole">全程</button>
+          </div>
+        </div>
+        <svg id="delta-plot" role="img" aria-label="按回放步号查看累计缺页差"></svg>
+        <div id="history-hint" class="hint"></div>
+      </div>
+      <div class="row history-pick">
+        <button class="outline" id="back-step" aria-label="前一步"><svg class="icon"><use href="#i-left"/></svg></button>
+        <input id="history-step" type="range" min="1" max="12" step="1" aria-label="选择回放步号">
+        <button class="outline" id="forward-step" aria-label="后一步"><svg class="icon flip"><use href="#i-left"/></svg></button>
+      </div>
+      <div class="row history-selected">
+        <p id="history-readout" role="status"></p>
+        <button class="primary" id="history-go">回放这一步</button>
+      </div>
+      <div id="history-run">
+        <div class="row run-tools">
+          <strong id="run-range"></strong>
+          <div class="row">
+            <button class="link" id="prior-run">上一段</button>
+            <button class="link" id="next-run">下一段</button>
+            <button class="link" id="see-run">放大这段</button>
+          </div>
+        </div>
+        <p id="run-info"></p>
+      </div>
     </div>
   </dialog>
   <dialog id="comparison" aria-labelledby="comparison-title">
@@ -3176,12 +3285,128 @@ function runTask(task, finish) {
 return { compute, runTask };
 })();
 
+modules['src/history.mjs'] = (() => {
+const { lowerBound } = modules['src/scope.mjs'];
+
+// Index maximal positive intervals of this replay, not necessarily of
+// the original trace. Every position in the public history is one-based.
+function positiveRuns(log) {
+  const starts = [], ends = [];
+  const left = log.small.prefix, right = log.large.prefix;
+  const n = left.length - 1;
+  let inside = false, total = 0;
+  for (let i = 1; i <= n; ++i) {
+    const positive = right[i] > left[i];
+    if (positive) ++total;
+    if (positive && !inside) starts.push(i);
+    if (!positive && inside) ends.push(i-1);
+    inside = positive;
+  }
+  if (inside) ends.push(n);
+  return { starts, ends, total, sustained: inside ? starts.at(-1) : null };
+}
+
+// Frame a selected step, keeping the requested width whenever possible.
+function around(n, step, width) {
+  width = Math.max(1, Math.min(n, Math.floor(width)));
+  const first = Math.max(1, Math.min(n-width+1, step-Math.floor(width/2)));
+  return { first, last:first+width-1 };
+}
+
+// On-demand segment tree. Store POSITIONS of both extrema. Internal
+// sentinel 0 is never a query result. Break ties at the earlier step.
+class DeltaHistory {
+  constructor(log) {
+    this.runs = positiveRuns(log);
+    this.n = log.trace.ids.length;
+    const values = this.values = new Int32Array(this.n+1);
+    let size = 1;
+    while (size < this.n) size *= 2;
+    this.size = size;
+    const lows = this.lows = new Uint32Array(2*size);
+    const highs = this.highs = new Uint32Array(2*size);
+    for (let t = 1; t <= this.n; ++t) {
+      values[t] = log.large.prefix[t] - log.small.prefix[t];
+      lows[size+t-1] = highs[size+t-1] = t;
+    }
+    for (let i = size-1; i >= 1; --i) {
+      lows[i] = this.better(lows[2*i], lows[2*i+1], -1);
+      highs[i] = this.better(highs[2*i], highs[2*i+1], 1);
+    }
+  }
+
+  better(a, b, sign) {
+    if (!a || !b) return a || b;
+    const difference = this.values[a] - this.values[b];
+    if (!difference) return Math.min(a,b);
+    return sign * difference > 0 ? a : b;
+  }
+
+  validateRange(first, last) {
+    if (!Number.isInteger(first) || !Number.isInteger(last) ||
+        first < 1 || last > this.n || first > last) {
+      throw new RangeError('请选择轨迹中的非空步号区间。');
+    }
+  }
+
+  // [first, last] maps to a half-open range of leaves. Consume an
+  // unmatched sibling at either edge, then move up one level.
+  extrema(first, last) {
+    this.validateRange(first,last);
+    let l = this.size+first-1, r = this.size+last;
+    let low = 0, high = 0;
+    const take = i => {
+      low = this.better(low,this.lows[i],-1);
+      high = this.better(high,this.highs[i],1);
+    };
+    while (l < r) {
+      if (l & 1) take(l++);
+      if (r & 1) take(--r);
+      l >>>= 1;
+      r >>>= 1;
+    }
+    return { low, high };
+  }
+
+  // Each input step belongs to exactly one column. A one-step incursion
+  // above zero must survive even if most of its column is negative.
+  columns(first, last, width) {
+    this.validateRange(first,last);
+    if (!Number.isInteger(width) || width < 1) throw new RangeError('图宽必须为正整数。');
+    const n = last-first+1, count = Math.min(width,n);
+    const result = [];
+    for (let i = 0; i < count; ++i) {
+      const from = first + Math.floor(i*n/count);
+      const to = first + Math.floor((i+1)*n/count) - 1;
+      result.push({ first:from, last:to, ...this.extrema(from,to) });
+    }
+    return result;
+  }
+
+  // The active run, otherwise the next one. After all runs select the last.
+  nearestRun(step) {
+    const { ends } = this.runs;
+    return Math.min(ends.length-1, lowerBound(ends, step));
+  }
+}
+return { positiveRuns, around, DeltaHistory };
+})();
+
 modules['src/format.mjs'] = (() => {
 const { frame } = modules['src/replay.mjs'];
 const { crossingOf, sameCrossing } = modules['src/crossing.mjs'];
+const { positiveRuns } = modules['src/history.mjs'];
 
 function signed(x) {
   return x > 0 ? '+' + x : String(x);
+}
+
+function runSummary(log) {
+  if (!log.firstCross || log.firstCross === log.trace.ids.length) return null;
+  const { starts, ends, sustained } = positiveRuns(log);
+  if (sustained === starts[0]) return `第 ${sustained} 步起累计差一直为正。`;
+  const final = sustained ? `第 ${sustained} 步起一直为正。` : '结束时没有保持正差。';
+  return `累计差为正共 ${starts.length} 段。第 ${starts[0]} 步首次反超，第 ${ends[0]+1} 步追平。${final}`;
 }
 
 function describeSide(side) {
@@ -3266,8 +3491,8 @@ function* formatResult(result, steps = false) {
   if (firstSplit) yield `首次命中结果不同在第 ${firstSplit} 步。`;
   if (firstGain) yield `首次仅大容量缺页在第 ${firstGain} 步。`;
   if (firstCross) {
-    yield `第 ${firstCross} 步累计差首次为正。` +
-      (delta <= 0 ? '结束时已恢复，选定容量对没有总量异常。' : '');
+    yield runSummary(result.original) ?? `第 ${firstCross} 步累计差首次为正。`;
+    if (delta <= 0) yield '选定容量对没有总量异常。';
   }
   const { gains, losses, crossing } = result.explanation;
   yield `仅大容量缺页 ${gains} 次，仅小容量缺页 ${losses} 次。`;
@@ -3312,11 +3537,11 @@ function* formatResult(result, steps = false) {
     }
   }
 }
-return { signed, describeSide, formatSteps, certainty, summary, formatResult };
+return { signed, runSummary, describeSide, formatSteps, certainty, summary, formatResult };
 })();
 
 modules['src/compare-format.mjs'] = (() => {
-const { summary, formatSteps, signed } = modules['src/format.mjs'];
+const { summary, formatSteps, runSummary, signed } = modules['src/format.mjs'];
 const { replay } = modules['src/replay.mjs'];
 const { subsequence } = modules['src/input.mjs'];
 
@@ -3361,6 +3586,8 @@ function list(values) {
 function* formatComparison({ free, fixed, comparison }, steps = false) {
   const { a, b, delta, fifo, original } = free;
   yield `原记录 ${original.trace.ids.length} 项，冷启动 FIFO ${a}→${b} 框，缺页 ${fifo[a-1]}→${fifo[b-1]}，Δ = ${signed(delta)}。`;
+  const runs = runSummary(original);
+  if (runs) yield runs;
   if (!comparison) {
     yield '所选容量对没有总量异常，无法比较两种目标。';
     if (steps) yield* formatSteps(original);
@@ -3471,7 +3698,15 @@ function kind(status) {
   if (status === 'single') return '单删不可约';
   return '已验有效';
 }
-return { $, node, button, show, put, number, download, readInt, origin, label, kind };
+
+function shape(svg, type, attributes, text) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', type);
+  for (const [key,value] of Object.entries(attributes)) el.setAttribute(key, String(value));
+  if (text != null) el.textContent = text;
+  svg.append(el);
+  return el;
+}
+return { $, node, button, show, put, number, download, readInt, origin, label, kind, shape };
 })();
 
 modules['src/matrix.mjs'] = (() => {
@@ -3878,16 +4113,8 @@ return { makeViews, recoveredPositions, diagnosis, renderStages };
 })();
 
 modules['web/curve.mjs'] = (() => {
-const { $, show, node, number } = modules['web/helpers.mjs'];
+const { $, show, node, number, shape } = modules['web/helpers.mjs'];
 const { signed } = modules['src/format.mjs'];
-
-function shape(svg, type, attributes, text) {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', type);
-  for (const [key,value] of Object.entries(attributes)) el.setAttribute(key, String(value));
-  if (text != null) el.textContent = text;
-  svg.append(el);
-  return el;
-}
 
 function plot(r) {
   const { a, b, fifo, maximum } = r;
@@ -4002,11 +4229,240 @@ function transposeAccess(step) {
 return { transposeAccess };
 })();
 
+modules['web/history-plot.mjs'] = (() => {
+const { number, shape } = modules['web/helpers.mjs'];
+const { signed } = modules['src/format.mjs'];
+
+// At full resolution draw exact steps. A dense column is a vertical
+// min/max range. The thin orange strip marks ANY positive visit in it.
+function plotHistory(svg, history, range, select) {
+  const { first, last } = range, { values } = history;
+  const { low, high } = history.extrema(first,last);
+  const width = Math.max(180, Math.floor(svg.clientWidth));
+  const top = 16, bottom = width < 420 ? 142 : 172;
+  const min = Math.min(0, values[low]), max = Math.max(0, values[high]);
+  const axis = Math.max(String(signed(min)).length,String(signed(max)).length)*7.5 + 14;
+  const usable = width - axis - 26;
+  const n = last-first+1;
+  const left = t => axis + (t-first)*usable/n;
+  const middle = t => left(t+.5);
+  const y = v => max === min ? (top+bottom)/2 : top+(max-v)*(bottom-top)/(max-min);
+  const zero = y(0);
+  const path = (d,cls) => shape(svg, 'path', {d,class:cls});
+  const text = (x,y,anchor,s) => shape(svg, 'text', {x,y,'text-anchor':anchor}, s);
+  svg.setAttribute('viewBox', `0 0 ${width} ${bottom+37}`);
+  svg.replaceChildren();
+  if (max > 0) shape(svg, 'rect', {x:axis,y:top,width:usable,height:zero-top,class:'positive-area'});
+  const levels = max-min <= 5
+    ? Array.from({length:max-min+1},(_,i)=>min+i)
+    : [0, min, max, Math.round(min/2), Math.round(max/2)];
+  const shown = [];
+  for (const d of levels) {
+    const y0 = y(d);
+    if (shown.some(x=>Math.abs(x-y0)<20)) continue;
+    shown.push(y0);
+    text(axis-8,y0+4,'end',signed(d));
+    path(`M${axis} ${y0}h${usable}`, d === 0 ? 'baseline' : 'grid-line');
+  }
+
+  const cols = history.columns(first,last,Math.floor(usable));
+  const precise = cols.length === n;
+  const round = v => +v.toFixed(2);
+  let profile = `M${axis} ${round(y(values[first]))}`, bar = '';
+  for (const c of cols) {
+    const right = round(left(c.last+1));
+    const start = round(left(c.first));
+    const mid = round((start+right)/2);
+    // Across two neighbouring columns the boundary is still an exact
+    // single-step transition. Within a dense one draw only its extent.
+    profile += `V${round(y(values[c.first]))}`;
+    if (!precise) {
+      profile += `H${mid}M${mid} ${round(y(values[c.low]))}V${round(y(values[c.high]))}M${mid} ${round(y(values[c.last]))}`;
+    }
+    profile += `H${right}`;
+    if (values[c.high] > 0) bar += `M${start} ${bottom+9}H${right}`;
+  }
+  path(profile,'series');
+  path(bar,'positive-strip');
+  const gap = Math.max(32,number(last).length*7+16);
+  if (n*gap <= usable || n === 1) {
+    for (let t = first; t <= last; ++t) text(middle(t),bottom+30,'middle',number(t));
+  } else {
+    text(middle(first),bottom+30,'start',number(first));
+    text(middle(last),bottom+30,'end',number(last));
+    const raw = n*Math.max(gap,76)/usable;
+    const scale = 10**Math.floor(Math.log10(raw));
+    const stride = Math.max(1,[1,2,5,10].map(k=>k*scale).find(v=>v>=raw));
+    for (let t = Math.ceil(first/stride)*stride; t < last; t += stride) {
+      if (middle(t)-middle(first)>gap*1.3 && middle(last)-middle(t)>gap*1.3) {
+        text(middle(t),bottom+30,'middle',number(t));
+      }
+    }
+  }
+  const line = shape(svg, 'line', {y1:top-5, y2:bottom+12, class:'cursor'});
+  const dot = shape(svg, 'circle', {r:4.7, class:'current-dot'});
+  svg.onclick = event => {
+    const bounds = svg.getBoundingClientRect();
+    const x = (event.clientX - bounds.left)*width/bounds.width;
+    const at = Math.max(first,Math.min(last,first+Math.floor((x-axis)*n/usable)));
+    // Invert column boundaries floor(i*n/W) exactly, including unequal bins.
+    const i = Math.ceil((at-first+1)*cols.length/n)-1;
+    const c = cols[i];
+    const yy = (event.clientY - bounds.top)*(bottom+37)/bounds.height;
+    if (values[c.low] === values[c.high]) select(at);
+    else if (Math.abs(yy-bottom-9) < 6 && values[c.high] > 0) select(c.high);
+    else select(yy <= (y(values[c.high])+y(values[c.low]))/2 ? c.high : c.low);
+  };
+  return {
+    low, high, precise,
+    mark(step) {
+      const x = middle(step);
+      line.setAttribute('x1',x);
+      line.setAttribute('x2',x);
+      dot.setAttribute('cx',x);
+      dot.setAttribute('cy',y(values[step]));
+    },
+  };
+}
+return { plotHistory };
+})();
+
+modules['web/history.mjs'] = (() => {
+const { DeltaHistory, around } = modules['src/history.mjs'];
+const { signed } = modules['src/format.mjs'];
+const { $, put, show, node, button, origin, label, number } = modules['web/helpers.mjs'];
+const { plotHistory } = modules['web/history-plot.mjs'];
+
+// Build only on demand. Selecting another step in the same chart moves
+// a marker, without rebuilding the index or the SVG path.
+function openHistory(view, initial, jump) {
+  const {log} = view;
+  const history = new DeltaHistory(log);
+  const {values, n, runs:{starts,ends,total,sustained}} = history;
+  const dialog = $('history'), slider = $('history-step');
+  const initialRange = {first:1,last:n};
+  let step = initial, range = initialRange, graph;
+  const at = t => button('第 '+number(t)+' 步','inline-step',()=>select(t));
+
+  function story() {
+    put('history-title','全程累计差 · '+view.title);
+    const box = $('history-story');
+    const a = log.small.capacity, b = log.large.capacity;
+    const suffix = values[n] > 0 ? 'positive' : values[n] < 0 ? 'negative' : '';
+    box.replaceChildren(`Δ = ${b} 框缺页数 − ${a} 框缺页数，末步 `,
+      node('b',suffix,signed(values[n])),'。');
+    if (!starts.length) {
+      box.append('这条轨迹中，大容量的累计缺页数从未更多。');
+      return;
+    }
+    box.append(`共 ${number(total)} 步为正，分为 ${number(starts.length)} 段。`,
+      at(starts[0]),' 首次反超');
+    if (ends[0] < n) box.append('，',at(ends[0]+1),' 追平');
+    if (sustained===n && starts.length>1) box.append('。末步 ',at(n),' 又一次转正');
+    else if (sustained && starts.length>1) box.append('。从 ',at(sustained),' 起一直为正');
+    else if (sustained && sustained<n) box.append('，此后一直为正');
+    box.append('。');
+  }
+
+  function focusRun(index) {
+    const begin = starts[index], end = ends[index];
+    const padding = Math.max(2,Math.ceil((end-begin+1)/8));
+    const first = Math.max(1,begin-padding), last = Math.min(n,end+padding);
+    select(begin, {first,last});
+  }
+
+  function runInfo() {
+    const i = history.nearestRun(step);
+    show('history-run', i >= 0);
+    if (i < 0) return;
+    const begin = starts[i], end = ends[i];
+    const tag = step < begin ? '后续' : step > end ? '此前' : '当前';
+    put('run-range',`${tag}正差段 · 第 ${number(i+1)} / ${number(starts.length)} 段`);
+    const {high} = history.extrema(begin,end);
+    const info = $('run-info');
+    info.replaceChildren(at(begin),' 转正，持续 ',number(end-begin+1),' 步，段内最高 ',
+      node('b','positive',signed(values[high])),' 在 ',at(high),'。');
+    if (end < n) info.append(at(end+1),' 重回 0。');
+    else if (begin!==end) info.append('直到结束都为正。');
+    $('prior-run').disabled = i === 0;
+    $('next-run').disabled = i+1 === starts.length;
+    $('prior-run').onclick = () => select(starts[i-1]);
+    $('next-run').onclick = () => select(starts[i+1]);
+    $('see-run').onclick = () => focusRun(i);
+  }
+
+  function redraw() {
+    const {first,last} = range;
+    graph = plotHistory($('delta-plot'),history,range,select);
+    const {low, high, precise} = graph;
+    $('history-extremes').replaceChildren(
+      button('最低 '+signed(values[low])+' · 第 '+number(low)+' 步','inline-step',()=>select(low)),
+      button('最高 '+signed(values[high])+' · 第 '+number(high)+' 步','inline-step',()=>select(high)));
+    put('history-range',first===1 && last===n ? `全程 · ${number(n)} 步` :
+      `第 ${number(first)}～${number(last)} 步 · 共 ${number(n)} 步`);
+    const label = precise ? '按步显示。点击图中位置选步。' :
+      '密集区每列画最低到最高值。点击选较近的极值。';
+    put('history-hint','橙线标出含正差的列。'+label);
+    $('delta-plot').setAttribute('aria-label',
+      `第 ${first} 至 ${last} 步，累计差最低 ${values[low]}，最高 ${values[high]}。`);
+    $('narrow').disabled = last-first+1 <= 2;
+    $('widen').disabled = $('whole').disabled = first===1 && last===n;
+    slider.min = first;
+    slider.max = last;
+    slider.value = step;
+    slider.disabled = first === last;
+    graph.mark(step);
+  }
+
+  function select(t, zoom = null) {
+    step = Math.max(1,Math.min(n,t));
+    if (zoom || step < range.first || step > range.last || !graph) {
+      range = zoom || around(n,step,range.last-range.first+1);
+      redraw();
+    } else graph.mark(step);
+    slider.value = step;
+    $('back-step').disabled = step === 1;
+    $('forward-step').disabled = step === n;
+    const effect = queue => queue.prefix[step] === queue.prefix[step-1] ? '命中' : '缺页';
+    const source = log.trace.positions ? `（原第 ${number(origin(log,step))} 项）` : '';
+    const message = `第 ${number(step)} 步${source} · 页 ${label(log,step)}`;
+    const change = `小侧${effect(log.small)}，大侧${effect(log.large)}，累计 Δ ${signed(values[step])}`;
+    $('history-readout').replaceChildren(node('b','',message), node('span','',change));
+    slider.setAttribute('aria-valuetext', message+'，'+change);
+    runInfo();
+  }
+
+  story();
+  $('narrow').onclick = () => select(step,around(n,step,Math.ceil((range.last-range.first+1)/2)));
+  $('widen').onclick = () => select(step,around(n,step,2*(range.last-range.first+1)));
+  $('whole').onclick = () => select(step,initialRange);
+  slider.oninput = () => select(Number(slider.value));
+  $('back-step').onclick = () => select(step-1);
+  $('forward-step').onclick = () => select(step+1);
+  $('history-go').onclick = () => { dialog.close(); jump(step); };
+  dialog.showModal();
+  dialog.querySelector('.dialog-body').scrollTop = 0;
+  select(initial);
+  const observer = new ResizeObserver(() => { if (dialog.open) redraw(); });
+  observer.observe($('delta-plot'));
+  dialog.addEventListener('close', () => {
+    observer.disconnect();
+    for (const el of dialog.querySelectorAll('[id]')) {
+      el.onclick = el.oninput = null;
+    }
+    for (const id of ['delta-plot','history-extremes','history-story','run-info']) $(id).replaceChildren();
+  }, {once:true});
+}
+return { openHistory };
+})();
+
 modules['web/playback.mjs'] = (() => {
 const { frame } = modules['src/replay.mjs'];
 const { signed } = modules['src/format.mjs'];
 const { accessAt } = modules['src/matrix.mjs'];
 const { transposeAccess } = modules['web/transpose.mjs'];
+const { openHistory } = modules['web/history.mjs'];
+const { positiveRuns } = modules['src/history.mjs'];
 const { $, put, show, number, node, button, origin, label, readInt } = modules['web/helpers.mjs'];
 
 // Rebuild only the visible columns. The full log can have 100,000 steps.
@@ -4101,9 +4557,26 @@ function drawQueue(root, side, view, page, jump, expanded, expand) {
   return true;
 }
 
-function landmarks(log, step, jump) {
+// A hint when the first crossing only lasted for a while. Avoid rescanning
+// a long trace when the user moves between adjacent replay frames.
+const historyLabels = new WeakMap();
+function historyLabel(log) {
+  if (!historyLabels.has(log)) {
+    let extra = '';
+    if (log.firstCross && log.firstCross < log.trace.ids.length) {
+      const { starts, sustained } = positiveRuns(log);
+      if (starts.length > 1) extra = ' · '+number(starts.length)+' 段正差';
+      else if (!sustained) extra = ' · 后来追平';
+    }
+    historyLabels.set(log,'全程 Δ'+extra);
+  }
+  return historyLabels.get(log);
+}
+
+function landmarks(log, step, jump, inspect) {
   const root = $('milestones');
-  root.replaceChildren(node('span', '', '跳到'));
+  root.replaceChildren();
+  if (log.firstSplit) root.append(node('span', '', '跳到'));
   for (const [name, time] of [['首次分岔',log.firstSplit],['首次仅大侧缺页',log.firstGain],
                              ['首次反超',log.firstCross]]) {
     if (!time) continue;
@@ -4112,7 +4585,11 @@ function landmarks(log, step, jump) {
     if (time === step) link.setAttribute('aria-current','step');
     root.append(link);
   }
-  show('milestones', Boolean(log.firstSplit));
+  const history = button(historyLabel(log), 'link history-link', inspect);
+  history.title = '查看全程累计差与正差区段';
+  history.id = 'open-history';
+  history.setAttribute('aria-haspopup','dialog');
+  root.append(history);
 }
 
 function explainEvent(view, jump) {
@@ -4131,7 +4608,7 @@ function explainEvent(view, jump) {
   else line.append('小侧在 ', tag(c.smallLoad), '、大侧在 ', tag(c.largeLoad), ' 装入。');
   line.append(`到重访前，小侧又缺 ${c.smallMisses} 次，未满 ${small.capacity} 次。大侧又缺 ${c.largeMisses} 次，`,
     '已在 ', tag(c.eviction), ' 淘汰它。', tag(c.revisit), ' 重访，仅大侧缺页。');
-  box.append(node('b', '', '反超线索 · 页 ' + c.page), line);
+  box.append(node('b', '', '首次反超 · 页 ' + c.page), line);
   if (view.log.firstCross < view.log.trace.ids.length) {
     line.append(` 全程仅大侧缺 ${gains} 次，仅小侧缺 ${losses} 次。`);
   }
@@ -4212,7 +4689,10 @@ function playback() {
     $('delta').className = row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : '';
     linkOrigin(row);
     windowState = drawWindow(log,step,windowState,widest,jump);
-    landmarks(log,step,jump);
+    landmarks(log,step,jump,() => {
+      stop();
+      openHistory(view,step,jump);
+    });
     const left = drawQueue('left-queue',row.small,log.small,row.page,jump,expanded,expand);
     const right = drawQueue('right-queue',row.large,log.large,row.page,jump,expanded,expand);
     show('expand-queues', left || right);

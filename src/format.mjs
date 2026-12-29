@@ -1,8 +1,17 @@
 import { frame } from './replay.mjs';
 import { crossingOf, sameCrossing } from './crossing.mjs';
+import { positiveRuns } from './history.mjs';
 
 export function signed(x) {
   return x > 0 ? '+' + x : String(x);
+}
+
+export function runSummary(log) {
+  if (!log.firstCross || log.firstCross === log.trace.ids.length) return null;
+  const { starts, ends, sustained } = positiveRuns(log);
+  if (sustained === starts[0]) return `第 ${sustained} 步起累计差一直为正。`;
+  const final = sustained ? `第 ${sustained} 步起一直为正。` : '结束时没有保持正差。';
+  return `累计差为正共 ${starts.length} 段。第 ${starts[0]} 步首次反超，第 ${ends[0]+1} 步追平。${final}`;
 }
 
 export function describeSide(side) {
@@ -87,8 +96,8 @@ export function* formatResult(result, steps = false) {
   if (firstSplit) yield `首次命中结果不同在第 ${firstSplit} 步。`;
   if (firstGain) yield `首次仅大容量缺页在第 ${firstGain} 步。`;
   if (firstCross) {
-    yield `第 ${firstCross} 步累计差首次为正。` +
-      (delta <= 0 ? '结束时已恢复，选定容量对没有总量异常。' : '');
+    yield runSummary(result.original) ?? `第 ${firstCross} 步累计差首次为正。`;
+    if (delta <= 0) yield '选定容量对没有总量异常。';
   }
   const { gains, losses, crossing } = result.explanation;
   yield `仅大容量缺页 ${gains} 次，仅小容量缺页 ${losses} 次。`;

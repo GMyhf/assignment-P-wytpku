@@ -1,4 +1,4 @@
-import { summary, formatSteps, signed } from './format.mjs';
+import { summary, formatSteps, runSummary, signed } from './format.mjs';
 import { replay } from './replay.mjs';
 import { subsequence } from './input.mjs';
 
@@ -43,6 +43,8 @@ function list(values) {
 export function* formatComparison({ free, fixed, comparison }, steps = false) {
   const { a, b, delta, fifo, original } = free;
   yield `原记录 ${original.trace.ids.length} 项，冷启动 FIFO ${a}→${b} 框，缺页 ${fifo[a-1]}→${fifo[b-1]}，Δ = ${signed(delta)}。`;
+  const runs = runSummary(original);
+  if (runs) yield runs;
   if (!comparison) {
     yield '所选容量对没有总量异常，无法比较两种目标。';
     if (steps) yield* formatSteps(original);

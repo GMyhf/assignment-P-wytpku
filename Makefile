@@ -158,6 +158,12 @@ verify-repeats: build/catalog
 	python3 experiments/repetitions.py > build/repetitions.csv
 	cmp experiments/results/repetitions.csv build/repetitions.csv
 
+.PHONY: histories
+histories: build/workloads
+	python3 experiments/histories.py > build/histories.csv
+	cmp experiments/results/histories.csv build/histories.csv
+	node experiments/check-histories.mjs
+
 .PHONY: page check-page
 page:
 	node tools/pack.mjs

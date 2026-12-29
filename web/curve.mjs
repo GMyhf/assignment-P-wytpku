@@ -1,13 +1,5 @@
-import { $, show, node, number } from './helpers.mjs';
+import { $, show, node, number, shape } from './helpers.mjs';
 import { signed } from '../src/format.mjs';
-
-function shape(svg, type, attributes, text) {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', type);
-  for (const [key,value] of Object.entries(attributes)) el.setAttribute(key, String(value));
-  if (text != null) el.textContent = text;
-  svg.append(el);
-  return el;
-}
 
 function plot(r) {
   const { a, b, fifo, maximum } = r;

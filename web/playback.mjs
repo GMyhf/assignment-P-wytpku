@@ -2,6 +2,8 @@ import { frame } from '../src/replay.mjs';
 import { signed } from '../src/format.mjs';
 import { accessAt } from '../src/matrix.mjs';
 import { transposeAccess } from './transpose.mjs';
+import { openHistory } from './history.mjs';
+import { positiveRuns } from '../src/history.mjs';
 import { $, put, show, number, node, button, origin, label, readInt } from './helpers.mjs';
 
 // Rebuild only the visible columns. The full log can have 100,000 steps.
@@ -96,9 +98,26 @@ function drawQueue(root, side, view, page, jump, expanded, expand) {
   return true;
 }
 
-function landmarks(log, step, jump) {
+// A hint when the first crossing only lasted for a while. Avoid rescanning
+// a long trace when the user moves between adjacent replay frames.
+const historyLabels = new WeakMap();
+function historyLabel(log) {
+  if (!historyLabels.has(log)) {
+    let extra = '';
+    if (log.firstCross && log.firstCross < log.trace.ids.length) {
+      const { starts, sustained } = positiveRuns(log);
+      if (starts.length > 1) extra = ' · '+number(starts.length)+' 段正差';
+      else if (!sustained) extra = ' · 后来追平';
+    }
+    historyLabels.set(log,'全程 Δ'+extra);
+  }
+  return historyLabels.get(log);
+}
+
+function landmarks(log, step, jump, inspect) {
   const root = $('milestones');
-  root.replaceChildren(node('span', '', '跳到'));
+  root.replaceChildren();
+  if (log.firstSplit) root.append(node('span', '', '跳到'));
   for (const [name, time] of [['首次分岔',log.firstSplit],['首次仅大侧缺页',log.firstGain],
                              ['首次反超',log.firstCross]]) {
     if (!time) continue;
@@ -107,7 +126,11 @@ function landmarks(log, step, jump) {
     if (time === step) link.setAttribute('aria-current','step');
     root.append(link);
   }
-  show('milestones', Boolean(log.firstSplit));
+  const history = button(historyLabel(log), 'link history-link', inspect);
+  history.title = '查看全程累计差与正差区段';
+  history.id = 'open-history';
+  history.setAttribute('aria-haspopup','dialog');
+  root.append(history);
 }
 
 function explainEvent(view, jump) {
@@ -126,7 +149,7 @@ function explainEvent(view, jump) {
   else line.append('小侧在 ', tag(c.smallLoad), '、大侧在 ', tag(c.largeLoad), ' 装入。');
   line.append(`到重访前，小侧又缺 ${c.smallMisses} 次，未满 ${small.capacity} 次。大侧又缺 ${c.largeMisses} 次，`,
     '已在 ', tag(c.eviction), ' 淘汰它。', tag(c.revisit), ' 重访，仅大侧缺页。');
-  box.append(node('b', '', '反超线索 · 页 ' + c.page), line);
+  box.append(node('b', '', '首次反超 · 页 ' + c.page), line);
   if (view.log.firstCross < view.log.trace.ids.length) {
     line.append(` 全程仅大侧缺 ${gains} 次，仅小侧缺 ${losses} 次。`);
   }
@@ -207,7 +230,10 @@ export function playback() {
     $('delta').className = row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : '';
     linkOrigin(row);
     windowState = drawWindow(log,step,windowState,widest,jump);
-    landmarks(log,step,jump);
+    landmarks(log,step,jump,() => {
+      stop();
+      openHistory(view,step,jump);
+    });
     const left = drawQueue('left-queue',row.small,log.small,row.page,jump,expanded,expand);
     const right = drawQueue('right-queue',row.large,log.large,row.page,jump,expanded,expand);
     show('expand-queues', left || right);

@@ -43,7 +43,7 @@ for (const id of ['restore', 'classic', 'trap', 'crossing', 'two-turns', 'tie', 
 }
 const data = JSON.stringify(examples).replaceAll('<', '\\u003c');
 const css = ['web/style.css', 'web/compare.css', 'web/responsive.css',
-  'web/goals.css', 'web/alignment.css'].map(read).join('\n');
+  'web/goals.css', 'web/alignment.css', 'web/history.css'].map(read).join('\n');
 const template = read('web/shell.html');
 const html = template
   .replace('/* STYLE */', () => css)
