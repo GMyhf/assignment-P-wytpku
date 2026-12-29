@@ -1,3 +1,4 @@
+import { indexTrace } from './scope.mjs';
 import { enumeratePlans } from './plans.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
@@ -21,22 +22,6 @@ export function searchMeter(limit) {
   };
 }
 
-function indexTrace(trace) {
-  const { ids, labels } = trace;
-  const occurrences = Array.from({ length: labels.length }, () => []);
-  const previous = new Int32Array(ids.length);
-  const later = new Uint32Array(ids.length);
-  for (let i = 0; i < ids.length; ++i) {
-    const list = occurrences[ids[i]];
-    previous[i] = list.length ? list[list.length - 1] : -1;
-    list.push(i);
-  }
-  for (const list of occurrences) {
-    for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
-  }
-  return { ids, occurrences, previous, later };
-}
-
 function atLeast(list, start) {
   let lo = 0;
   let hi = list.length;
@@ -49,13 +34,14 @@ function atLeast(list, start) {
 }
 
 function embed({ word, forbidden, uses }, index, meter) {
-  const { ids, occurrences, previous, later } = index;
+  const { ids, occurrences, previous, later, original, ranges } = index;
+  let right = 0;
   const positions = new Uint32Array(word.length);
   const values = new Uint32Array(word.length);
 
   function bind(step, start) {
     if (step === word.length) return true;
-    const end = ids.length - (word.length - step);
+    const end = right - (word.length - step);
     const variable = word[step];
     if (step !== variable) {
       // For a fixed page the earliest position leaves the largest suffix.
@@ -77,7 +63,13 @@ function embed({ word, forbidden, uses }, index, meter) {
     }
     return false;
   }
-  return bind(0, 0) ? positions : null;
+  for (const { start, end } of ranges) {
+    if (end - start < word.length) continue;
+    right = end;
+    if (bind(0, start)) return positions.map((i) => original[i]);
+    if (meter.stopped) break;
+  }
+  return null;
 }
 
 // Search the full original, never just the greedy candidate. Only completed
@@ -87,7 +79,8 @@ export function improve(log, candidate, meter) {
   const b = log.large.capacity;
   const upper = candidate.positions.length;
   const index = upper > candidate.floor && candidate.floor <= MAX_DEPTH && meter.limit
-    ? indexTrace(log.trace) : null;
+    ? indexTrace(log.trace, a, b, candidate.floor) : null;
+  if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   let positions = candidate.positions;
   let floor = candidate.floor;
   while (floor < upper && !meter.stopped) {
@@ -107,6 +100,8 @@ export function improve(log, candidate, meter) {
 
   const search = {
     lower: candidate.floor, upper, limit: meter.limit, states: meter.states,
+    regions: index?.ranges.length ?? 0,
+    indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
     bindings: meter.bindings, plans: meter.plans, stop: meter.stopped ?? 'closed',
   };
   const proved = positions.length === floor;

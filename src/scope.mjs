@@ -1,0 +1,58 @@
+// Safe preprocessing for the *exact* search. A greedy deletion need not
+// preserve a shortest solution. These three reductions do. See docs/search.md.
+export function indexTrace(trace, a, b, floor) {
+  const runs = [];
+  const frequency = new Uint32Array(trace.labels.length);
+  for (let i = 0; i < trace.ids.length; ++i) {
+    const page = trace.ids[i];
+    // Two adjacent equal references can contribute at most one useful step.
+    if (i && trace.ids[i - 1] === page) continue;
+    ++frequency[page];
+    runs.push(i);
+  }
+
+  const original = [];
+  const ids = [];
+  const occurrences = new Array(frequency.length);
+  const previous = [];
+  let singletons = 0;
+  for (const i of runs) {
+    const page = trace.ids[i];
+    singletons = frequency[page] === 1 ? singletons + 1 : 0;
+    // Any b selected singletons in a row flush BOTH queues. They have no
+    // future references and each adds the same fault to both sides.
+    if (singletons > b) continue;
+    const list = occurrences[page] ??= [];
+    previous.push(list.length ? list[list.length - 1] : -1);
+    list.push(ids.length);
+    original.push(i);
+    ids.push(page);
+  }
+
+  // Partition at every boundary where no name occurs on both sides.
+  // Fault differences add across such a cut for *any* subsequence, hence
+  // an optimum lies wholly in one part. Even a non-anomalous part can win.
+  const ranges = [];
+  const later = new Uint32Array(ids.length);
+  const needed = b - a + 1;
+  let start = 0, last = 0, unique = 0, twice = 0, thrice = 0;
+  for (let i = 0; i < ids.length; ++i) {
+    const list = occurrences[ids[i]];
+    if (previous[i] === -1) {
+      ++unique;
+      twice += list.length >= 2;
+      thrice += list.length >= 3;
+      last = Math.max(last, list[list.length - 1]);
+      for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
+    }
+    if (i !== last) continue;
+    // The proof in docs/bound.md needs m distinct matched pages (at least
+    // three visits apiece) plus the revisited page x.
+    if (i + 1 - start >= floor && unique > b && twice > needed && thrice >= needed) {
+      ranges.push({ start, end: i + 1 });
+    }
+    start = i + 1;
+    unique = twice = thrice = 0;
+  }
+  return { ids, occurrences, previous, later, original, ranges, runCount: runs.length };
+}
