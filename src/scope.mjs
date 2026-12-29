@@ -54,5 +54,6 @@ export function indexTrace(trace, a, b, floor) {
     start = i + 1;
     unique = twice = thrice = 0;
   }
-  return { ids, occurrences, previous, later, original, ranges, runCount: runs.length };
+  const busy = new Uint16Array(frequency.length);
+  return { ids, occurrences, previous, later, original, ranges, busy, b };
 }

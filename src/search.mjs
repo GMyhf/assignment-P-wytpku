@@ -1,3 +1,4 @@
+import { embed } from './bind.mjs';
 import { indexTrace } from './scope.mjs';
 import { enumeratePlans } from './plans.mjs';
 
@@ -22,56 +23,6 @@ export function searchMeter(limit) {
   };
 }
 
-function atLeast(list, start) {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (list[mid] < start) lo = mid + 1;
-    else hi = mid;
-  }
-  return list[lo] ?? Infinity;
-}
-
-function embed({ word, forbidden, uses }, index, meter) {
-  const { ids, occurrences, previous, later, original, ranges } = index;
-  let right = 0;
-  const positions = new Uint32Array(word.length);
-  const values = new Uint32Array(word.length);
-
-  function bind(step, start) {
-    if (step === word.length) return true;
-    const end = right - (word.length - step);
-    const variable = word[step];
-    if (step !== variable) {
-      // For a fixed page the earliest position leaves the largest suffix.
-      if (!meter.tick('bindings')) return false;
-      const i = atLeast(occurrences[values[variable]], start);
-      if (i > end) return false;
-      positions[step] = i;
-      return bind(step + 1, i + 1);
-    }
-    for (let i = start; i <= end; ++i) {
-      if (!meter.tick('bindings')) return false;
-      if (previous[i] >= start || later[i] + 1 < uses[step]) continue;
-      const page = ids[i];
-      if (forbidden[step].some((v) => values[v] === page)) continue;
-      positions[step] = i;
-      values[step] = page;
-      if (bind(step + 1, i + 1)) return true;
-      if (meter.stopped) return false;
-    }
-    return false;
-  }
-  for (const { start, end } of ranges) {
-    if (end - start < word.length) continue;
-    right = end;
-    if (bind(0, start)) return positions.map((i) => original[i]);
-    if (meter.stopped) break;
-  }
-  return null;
-}
-
 // Search the full original, never just the greedy candidate. Only completed
 // lengths can advance the lower bound on the optimum for this specific input.
 export function improve(log, candidate, meter) {
@@ -89,7 +40,7 @@ export function improve(log, candidate, meter) {
       break;
     }
     enumeratePlans(a, b, floor, meter, (plan) => {
-      const found = embed(plan, index, meter);
+      const found = embed(plan, index, meter, floor > MAX_GENERAL_DEPTH);
       if (found) {
         positions = found;
         meter.stopped = 'found';

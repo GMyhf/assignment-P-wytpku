@@ -81,3 +81,30 @@ test('symbolic plans enumerate both choices, including reuse of forgotten labels
   assert.deepEqual(words.sort(), ['0 1 2 3 0 1 6 0 1 9 10 6', '0 1 2 3 0 1 6 0 8 1 10 6']);
   assert.equal(m.stopped, null);
 });
+
+test('regression: sparse extra visits can still contain a long tight path', () => {
+  const examples = [
+    [6,9,23,'10 9 1 2 3 4 5 6 7 13 8 1 2 3 4 2 10 9 1 2 4 3 10 4 4 5 6 7 8 10'],
+    [16,17,38,'1 2 3 4 16 5 6 7 8 9 10 11 12 13 14 15 3 16 17 1 2 23 18 1 2 10 3 4 5 11 6 7 4 8 9 4 10 11 17 10 12 13 13 14 15 16 10 17 8 18'],
+  ];
+  for (const [a,b,L,text] of examples) {
+    const { evidence } = analyze(text, { pair: [a,b], maximum: b });
+    assert.equal(evidence.status, 'bound');
+    assert.ok(evidence.search.upper > L);
+    assert.equal(evidence.positions.length, L);
+    const x = text.split(' ').map(Number);
+    assert.equal(difference(Array.from(evidence.positions, (i) => x[i]), a, b), 1);
+  }
+});
+
+test('large pairs can search the tight layer above the general depth cap', () => {
+  for (const [a,b] of [[15,16], [72,128], [127,128]]) {
+    const x = constructExample(a, b);
+    const text = [65535,...x].join(' ');
+    const { evidence: e } = analyze(text, { pair: [a,b], maximum: b, limit: 0 });
+    assert.equal(e.status, 'bound');
+    assert.equal(e.positions.length, x.length);
+    assert.equal(e.positions[0], 1);
+    assert.ok(e.search.states > 0);
+  }
+});

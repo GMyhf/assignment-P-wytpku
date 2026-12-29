@@ -36,9 +36,17 @@ export function enumeratePlans(a, b, length, meter, visit) {
     if (delta > 0) {
       if (left !== 0) return false;
       const uses = new Uint8Array(length);
-      for (const variable of word) ++uses[variable];
+      // A variable is live for one continuous interval in the union.
+      // release[v] is one past the last fresh step that must differ from v.
+      const release = new Uint16Array(length);
+      for (let j = 0; j < length; ++j) {
+        ++uses[word[j]];
+        if (word[j] === j) {
+          for (const v of forbidden[j]) release[v] = j + 1;
+        }
+      }
       ++meter.plans;
-      visit({ word: word.slice(), forbidden: forbidden.slice(), uses });
+      visit({ word: word.slice(), uses, release });
       return true;
     }
     if (left < 1 - delta) return false;
