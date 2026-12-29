@@ -68,20 +68,43 @@ build/workloads: experiments/workloads.cpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) $< -o $@
 
-.PHONY: workloads-sample workloads workload-audit
+.PHONY: workloads-sample workloads workload-audit confirm-sample confirm compare-replay
 workloads-sample: build/workloads
 	node experiments/check-workloads.mjs
 	node experiments/workloads.mjs --sample
+
+confirm-sample: build/workloads
+	node experiments/check-workloads.mjs --confirm
+	node experiments/workloads.mjs --confirm --sample
 
 workload-audit:
 	mkdir -p build
 	python3 experiments/workload-summary.py > build/workload-summary.md
 	diff -u experiments/results/workload/summary.md build/workload-summary.md
+	python3 experiments/compare-summary.py > build/comparison.md
+	diff -u experiments/results/workload/comparison.md build/comparison.md
+	python3 experiments/compare-summary.py --confirm > build/confirm-summary.md
+	diff -u experiments/results/confirm/summary.md build/confirm-summary.md
+
+compare-replay: build/workloads
+	./build/workloads tile-59-14-20 > build/transpose.txt
+	cmp examples/transpose.txt build/transpose.txt
+	python3 experiments/compare-summary.py --replay > build/replayed.md
+	diff -u experiments/results/workload/comparison.md build/replayed.md
+	python3 experiments/compare-summary.py --confirm --replay > build/replayed-confirm.md
+	diff -u experiments/results/confirm/summary.md build/replayed-confirm.md
 
 workloads: build/workloads workload-audit
 	node experiments/workloads.mjs
 	cmp experiments/results/workload/cases.csv build/workload/cases.csv
 	cmp experiments/results/workload/evidence.csv build/workload/evidence.csv
+	cmp experiments/results/workload/comparison.csv build/workload/comparison.csv
+
+confirm: build/workloads workload-audit
+	node experiments/workloads.mjs --confirm
+	cmp experiments/results/confirm/cases.csv build/confirm/cases.csv
+	cmp experiments/results/confirm/evidence.csv build/confirm/evidence.csv
+	cmp experiments/results/confirm/comparison.csv build/confirm/comparison.csv
 
 .PHONY: verify
 verify:
