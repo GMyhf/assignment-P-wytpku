@@ -102,11 +102,14 @@ export function* formatResult(result, steps = false) {
     const source = crossingOf(result.original, result.explanation);
     if (result.goal === 'crossing') {
       yield `固定首次反超。页 ${source.page} 的小侧装入、大侧装入、大侧逐出和重访原位为 ${source.smallLoad}、${source.largeLoad}、${source.eviction}、${source.revisit}。`;
-      if (search.lower > result.bound) {
-        yield `两侧装入步不同，保留该事件至少需要 ${search.lower} 项（见 docs/loads.md）。`;
+      if (search.eventLower > result.bound) {
+        yield `两侧装入步不同，保留该事件至少需要 ${search.eventLower} 项（见 docs/loads.md）。`;
       }
     } else if (!sameCrossing(event, source)) {
       yield `证据的首次反超事件已改变（页 ${event.page}，原第 ${event.revisit} 项）。用 --keep-crossing 可固定原事件。`;
+    }
+    if (search.overlap !== null) {
+      yield `至少需要 ${b-a+1} 个配对页。其区间最多重合 ${search.overlap} 项，当前目标至少需要 ${search.lower} 项（见 docs/interval.md）。`;
     }
     yield `证据 ${length}→${pages.length} 项，重新冷启动缺页 ${small}→${large}。${certainty(result.evidence)}。`;
     yield `原下标（从 1 起） ${preview(positions)}`;

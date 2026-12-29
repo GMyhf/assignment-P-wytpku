@@ -2098,6 +2098,82 @@ function tryRevisits(log, target, meter, lower = null) {
 return { tryRevisits };
 })();
 
+modules['src/interval.mjs'] = (() => {
+// Keep the m greatest right endpoints seen in a sweep. The root is
+// their minimum, so it limits the common intersection with the current
+// left endpoint. See docs/interval.md.
+function keepLargest(heap, m, right) {
+  if (heap.length < m) {
+    let i = heap.length;
+    while (i) {
+      const parent = (i-1) >>> 1;
+      if (heap[parent] <= right) break;
+      heap[i] = heap[parent];
+      i = parent;
+    }
+    heap[i] = right;
+  } else if (right > heap[0]) {
+    let i = 0;
+    while (2*i+1 < m) {
+      let child = 2*i+1;
+      if (child+1 < m && heap[child+1] < heap[child]) ++child;
+      if (heap[child] >= right) break;
+      heap[i] = heap[child];
+      i = child;
+    }
+    heap[i] = right;
+  }
+}
+
+// In some positive prefix, m distinct paired pages each require a+2
+// selected positions BEFORE the same load t. Their original intervals
+// cannot overlap by more than the best m-way intersection D. Therefore
+// at least 2(a+2)-D positions precede t. Count b+2 from t onwards.
+// Return null when this cannot improve an existing bound.
+function intervalFloor(ids, length, a, b, known) {
+  const m = b-a+1, threshold = 2*a+b+6 - known;
+  if (threshold <= 0) return null;
+
+  // An optimal replay takes at most one visit per equal run. Here we
+  // only count runs, never replace a prescribed original position.
+  const lists = new Map();
+  let n = 0, prior;
+  for (let i = 0; i < length; ++i) {
+    const p = ids[i];
+    if (p === prior) continue;
+    if (!lists.has(p)) lists.set(p,[]);
+    lists.get(p).push(n++);
+    prior = p;
+  }
+  // The final run cannot contain a paired gain before the unpaired one.
+  if (n) lists.get(prior).pop();
+
+  const heap = [];
+  let overlap = 0;
+  // Map iteration is in order of first appearance, hence increasing left.
+  for (const visits of lists.values()) {
+    if (visits.length < 3) continue;
+    const left = visits[0], gain = visits.at(-1);
+    if (gain-left < b+2) continue;
+    // At least b+2 items after the small-only fault, with t strictly
+    // between this fault and the matching large-only fault.
+    const latest = Math.min(n-b-3,gain-2);
+    let j = visits.length-2;
+    while (j > 0 && visits[j] > latest) --j;
+    const right = visits[j];
+    if (right-left < a+1) continue;
+    keepLargest(heap,m,right);
+    if (heap.length === m) {
+      overlap = Math.max(overlap,heap[0]-left+1);
+      if (overlap >= threshold) return null;
+    }
+  }
+  if (heap.length < m) throw new Error('配对页数量与已验证的正差前缀冲突。');
+  return { lower:2*a+b+6-overlap, overlap };
+}
+return { intervalFloor };
+})();
+
 modules['src/search.mjs'] = (() => {
 const { embed } = modules['src/bind.mjs'];
 const { indexTrace } = modules['src/scope.mjs'];
@@ -2105,6 +2181,7 @@ const { enumeratePlans } = modules['src/plans.mjs'];
 const { crossingWindow } = modules['src/crossing.mjs'];
 const { minimumForEvent } = modules['src/bounds.mjs'];
 const { tryRevisits } = modules['src/anchor.mjs'];
+const { intervalFloor } = modules['src/interval.mjs'];
 
 const DEFAULT_SEARCH_LIMIT = 250_000;
 const MAX_SEARCH_LIMIT = 2_000_000;
@@ -2133,15 +2210,19 @@ function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
-  const lower = minimumForEvent(a,b,target,log.trace.ids);
-  if (lower > upper) throw new Error('装入次序与长度下界冲突。');
+  const { ids } = log.trace;
+  const eventLower = minimumForEvent(a,b,target,ids);
+  const intervals = upper > eventLower
+    ? intervalFloor(ids,target?.revisit ?? ids.length,a,b,eventLower) : null;
+  const lower = intervals?.lower ?? eventLower;
+  if (lower > upper) throw new Error('证据与长度下界冲突。');
   const index = upper > lower && meter.limit
-    ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
+    ? indexTrace(log.trace, a, b, lower, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   // Only spend the extra indexing cost where a long search region
   // remains after compaction. A long run of hits alone does not qualify.
   const long = index?.ranges.some(({start,end}) => end-start >= 2*lower);
-  const anchored = long ? tryRevisits(log,target,meter,lower) : null;
+  const anchored = long && !intervals ? tryRevisits(log,target,meter,lower) : null;
   const anchorOps = meter.bindings;
   if (anchored) meter.stopped = 'found';
   let positions = anchored ?? candidate.positions;
@@ -2164,7 +2245,8 @@ function improve(log, candidate, meter, target = null) {
   }
 
   const search = {
-    lower, upper, limit: meter.limit, states: meter.states,
+    lower, upper, eventLower, overlap: intervals?.overlap ?? null,
+    limit: meter.limit, states: meter.states,
     anchors: meter.anchors, anchorOps,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
@@ -2466,11 +2548,14 @@ function* formatResult(result, steps = false) {
     const source = crossingOf(result.original, result.explanation);
     if (result.goal === 'crossing') {
       yield `固定首次反超。页 ${source.page} 的小侧装入、大侧装入、大侧逐出和重访原位为 ${source.smallLoad}、${source.largeLoad}、${source.eviction}、${source.revisit}。`;
-      if (search.lower > result.bound) {
-        yield `两侧装入步不同，保留该事件至少需要 ${search.lower} 项（见 docs/loads.md）。`;
+      if (search.eventLower > result.bound) {
+        yield `两侧装入步不同，保留该事件至少需要 ${search.eventLower} 项（见 docs/loads.md）。`;
       }
     } else if (!sameCrossing(event, source)) {
       yield `证据的首次反超事件已改变（页 ${event.page}，原第 ${event.revisit} 项）。用 --keep-crossing 可固定原事件。`;
+    }
+    if (search.overlap !== null) {
+      yield `至少需要 ${b-a+1} 个配对页。其区间最多重合 ${search.overlap} 项，当前目标至少需要 ${search.lower} 项（见 docs/interval.md）。`;
     }
     yield `证据 ${length}→${pages.length} 项，重新冷启动缺页 ${small}→${large}。${certainty(result.evidence)}。`;
     yield `原下标（从 1 起） ${preview(positions)}`;
@@ -3514,8 +3599,10 @@ function extra(r) {
     : '容量 b ≥ 2a − 1 时不可能有总量异常。推导见 docs/bound.md。'));
   if (e) {
     const { stats: s, search: h } = e;
-    if (h.lower > r.bound) more.append(node('p','',
-      `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.lower} 项。推导见 docs/loads.md。`));
+    if (h.eventLower > r.bound) more.append(node('p','',
+      `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.eventLower} 项。推导见 docs/loads.md。`));
+    if (h.overlap !== null) more.append(node('p','',
+      `至少需要 ${r.b-r.a+1} 个配对页。各自区间的公共部分最多 ${h.overlap} 项，所以当前目标至少需 ${h.lower} 项。推导见 docs/interval.md。`));
     const rebuild = h.anchors
       ? `根据 ${number(h.anchors)} 次重访尝试重建，用了 ${number(h.anchorOps)} 次匹配检查。` : '';
     const paths = h.indexed ? `在 ${number(h.indexed)} 项中检索，尝试 ${number(h.plans)} 种完整动作。` : '';

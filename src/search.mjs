@@ -4,6 +4,7 @@ import { enumeratePlans } from './plans.mjs';
 import { crossingWindow } from './crossing.mjs';
 import { minimumForEvent } from './bounds.mjs';
 import { tryRevisits } from './anchor.mjs';
+import { intervalFloor } from './interval.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
@@ -32,15 +33,19 @@ export function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
-  const lower = minimumForEvent(a,b,target,log.trace.ids);
-  if (lower > upper) throw new Error('装入次序与长度下界冲突。');
+  const { ids } = log.trace;
+  const eventLower = minimumForEvent(a,b,target,ids);
+  const intervals = upper > eventLower
+    ? intervalFloor(ids,target?.revisit ?? ids.length,a,b,eventLower) : null;
+  const lower = intervals?.lower ?? eventLower;
+  if (lower > upper) throw new Error('证据与长度下界冲突。');
   const index = upper > lower && meter.limit
-    ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
+    ? indexTrace(log.trace, a, b, lower, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   // Only spend the extra indexing cost where a long search region
   // remains after compaction. A long run of hits alone does not qualify.
   const long = index?.ranges.some(({start,end}) => end-start >= 2*lower);
-  const anchored = long ? tryRevisits(log,target,meter,lower) : null;
+  const anchored = long && !intervals ? tryRevisits(log,target,meter,lower) : null;
   const anchorOps = meter.bindings;
   if (anchored) meter.stopped = 'found';
   let positions = anchored ?? candidate.positions;
@@ -63,7 +68,8 @@ export function improve(log, candidate, meter, target = null) {
   }
 
   const search = {
-    lower, upper, limit: meter.limit, states: meter.states,
+    lower, upper, eventLower, overlap: intervals?.overlap ?? null,
+    limit: meter.limit, states: meter.states,
     anchors: meter.anchors, anchorOps,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,

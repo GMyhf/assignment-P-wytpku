@@ -6,7 +6,7 @@ All positions in the input document count from one.
 """
 import argparse
 from collections import OrderedDict
-from itertools import combinations
+from itertools import combinations, groupby
 import json
 from pathlib import Path
 import re
@@ -203,6 +203,50 @@ def possible_late_equality(pages, a, target):
     return bool(visits and visits[-1] - visits[0] > a)
 
 
+def overlap_check(pages, a, b, initial):
+    """Binary search the maximum overlap using range sums, not a heap."""
+    threshold = 2*a + b + 6 - initial
+    if threshold <= 0:
+        return None
+    runs = [p for p, _ in groupby(pages)]
+    visits = {}
+    for i, p in enumerate(runs[:-1], 1):
+        visits.setdefault(p, []).append(i)
+    intervals = []
+    for times in visits.values():
+        if len(times) < 3 or times[-1] - times[0] < b + 2:
+            continue
+        options = [j for j in times[1:-1] if j - times[0] > a
+                   and j + b + 2 <= len(runs) and j + 2 <= times[-1]]
+        if options:
+            intervals.append((times[0], max(options)))
+    require(len(intervals) >= b-a+1, "正差记录中的可配对页数不足")
+
+    def possible(width):
+        # [left,right] can cover a segment of this width beginning
+        # anywhere in [left,right-width+1].
+        diff = [0] * (len(runs) + 2)
+        for left, right in intervals:
+            if right - left + 1 >= width:
+                diff[left] += 1
+                diff[right - width + 2] -= 1
+        active = 0
+        for change in diff:
+            active += change
+            if active >= b-a+1:
+                return True
+        return False
+
+    lo, hi = 0, threshold + 1
+    while hi-lo > 1:
+        mid = (lo+hi)//2
+        if possible(mid):
+            lo = mid
+        else:
+            hi = mid
+    return lo if lo < threshold else None
+
+
 def search_checks(search, count, a, b, large, target, initial, upper, floor, length):
     """Check necessary accounting identities, without repeating the search."""
     same("搜索区间", [search["lower"], search["upper"]], [initial, upper])
@@ -292,8 +336,16 @@ def verify(report, original=None):
         initial += 3 + int(not possible_late_equality(pages, a, target))
     elif target and target["smallLoad"] < target["largeLoad"]:
         initial += max(4, 2*b + 3 + (b-a+1) + 2 - lower)
-    floor = integer(e["floor"], initial, length, "当前下界")
     search = e["search"]
+    same("装入次序下界", search["eventLower"], initial)
+    prefix = pages[:target["revisit"]] if target else pages
+    overlap = overlap_check(prefix, a, b, initial) if len(greedy) > initial else None
+    same("配对区间重合长度", search["overlap"], overlap)
+    if overlap is not None:
+        initial = 2*a + b + 6 - overlap
+        require(search["anchors"] == 0, "区间提高下界时不应尝试原重建")
+        notes.append(f"用差分数组和二分复算配对区间最大公共长度 {overlap}，下界提高到 {initial} 项。")
+    floor = integer(e["floor"], initial, length, "当前下界")
     search_checks(search, len(pages), a, b, large, target, initial, len(greedy), floor, length)
     if length == len(greedy):
         same("同长时保留贪心位置", e["positions"], e["greedy"]["positions"])
@@ -322,6 +374,8 @@ def verify(report, original=None):
         return notes, length == optimum
     if length == lower:
         return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], True
+    if length == initial and overlap is not None:
+        return notes + ["证据达到配对区间下界，最短性依赖 docs/interval.md 的证明。"], True
     if length == initial:
         return notes + ["证据达到给定装入顺序的长度下界，条件最短性依赖 docs/loads.md 的证明。"], True
     return notes + ["超过 20 项，未独立验证输入特有的搜索下界或全局最短性。"], False

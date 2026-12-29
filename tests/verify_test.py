@@ -149,6 +149,19 @@ class CertificateChecks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify(x)
 
+    def test_overlap_certificate(self):
+        for mode in [[], ["--keep-crossing"]]:
+            d = report("interval", "--max", 9, "--limit", 0, "--search", 0, *mode)
+            notes, proved = verify(d)
+            self.assertTrue(proved)
+            self.assertIn("docs/interval.md", notes[-1])
+            search = d["evidence"]["search"]
+            self.assertEqual(search["overlap"], 6)
+            for bad in [None, 0, 5, 7, 6.0]:
+                search["overlap"] = bad
+                with self.assertRaisesRegex(ValueError, "配对区间"):
+                    verify(d)
+
 
 if __name__ == "__main__":
     unittest.main()

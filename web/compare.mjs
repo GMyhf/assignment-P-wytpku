@@ -198,8 +198,10 @@ function extra(r) {
     : '容量 b ≥ 2a − 1 时不可能有总量异常。推导见 docs/bound.md。'));
   if (e) {
     const { stats: s, search: h } = e;
-    if (h.lower > r.bound) more.append(node('p','',
-      `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.lower} 项。推导见 docs/loads.md。`));
+    if (h.eventLower > r.bound) more.append(node('p','',
+      `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.eventLower} 项。推导见 docs/loads.md。`));
+    if (h.overlap !== null) more.append(node('p','',
+      `至少需要 ${r.b-r.a+1} 个配对页。各自区间的公共部分最多 ${h.overlap} 项，所以当前目标至少需 ${h.lower} 项。推导见 docs/interval.md。`));
     const rebuild = h.anchors
       ? `根据 ${number(h.anchors)} 次重访尝试重建，用了 ${number(h.anchorOps)} 次匹配检查。` : '';
     const paths = h.indexed ? `在 ${number(h.indexed)} 项中检索，尝试 ${number(h.plans)} 种完整动作。` : '';
