@@ -26,7 +26,7 @@ export function smallTree(ranges, k) {
 
 // Fixed searches use an uncompressed prefix. In addition to requiring
 // all four steps, keep x resident on each side up to its stated endpoint.
-function pins(target, ids) {
+export function pins(target, ids) {
   if (!target) return null;
   const s = target.smallLoad-1, b = target.largeLoad-1;
   const e = target.eviction-1, t = target.revisit-1;

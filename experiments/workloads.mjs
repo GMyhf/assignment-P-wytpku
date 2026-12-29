@@ -6,8 +6,9 @@ import { createInterface } from 'node:readline';
 import { openSync, closeSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { compareGoals } from '../src/compare-goals.mjs';
+import { compareGoals, compareEvidence } from '../src/compare-goals.mjs';
 import { compareColumns, compareRow } from './compare-row.mjs';
+import { refineColumns, refineRow } from './refine-row.mjs';
 import { reduce } from '../src/reduce.mjs';
 import { difference, sourceEvent } from '../tests/reference.mjs';
 
@@ -39,6 +40,7 @@ function table(name, header) {
 
 const curve = (name) => Array.from({length:maximum},(_,i) => name+(i+1));
 const logComparison = table('comparison',compareColumns);
+const logRefined = table('refinement',refineColumns);
 const logCase = table('cases',[
   'id','kind','n','param','page','seed','length','unique','pairCount','pairs',
   ...curve('fifo'),...curve('lru'),
@@ -180,7 +182,10 @@ function processRow(line) {
     assert.deepEqual(r.lru.misses,lru);
     baselines[r.goal] = measure(pages,patterns.get(key),id,r,event);
   }
-  logComparison(compareRow(id,pages,key,event,compared,baselines));
+  const first = compareEvidence(free,fixed,false);
+  logComparison(compareRow(id,pages,key,event,{free,fixed,comparison:first},baselines));
+  const updated = refineRow(id,pages,compared,first);
+  if (updated) logRefined(updated);
   // These inequalities hold even when one or both goals remain open.
   assert.ok(free.evidence.floor <= fixed.evidence.positions.length);
   if (isDeepStrictEqual(free.evidence.event,event) &&

@@ -418,7 +418,38 @@ def gap_check(pages, event, a, b, bound):
                 bridges=k, lower=lower)
 
 
+def replay_cuts(pages, a, b, current, target, cuts, budget):
+    """Replay successful local rounds without trusting the final positions."""
+    for cut in cuts:
+        require(type(cut) is list and len(cut) <= 2, "每轮最多主动删除两项")
+        if cut:
+            selected(pages, cut)  # strict order, integer values
+        budget -= len(current)
+        require(budget >= 0, "联合删除前缀处理数不足")
+        keep = []
+        left, right = OrderedDict(), OrderedDict()
+        omitted = 0
+        for i in current:
+            p = pages[i-1]
+            if p in left and p in right:
+                continue
+            if i in cut:
+                omitted += 1
+                continue
+            keep.append(i)
+            for q, capacity in [(left,a),(right,b)]:
+                if p not in q:
+                    if len(q) == capacity:
+                        q.popitem(last=False)
+                    q[p] = None
+        require(omitted == len(cut) and len(keep) < len(current), "联合删除记录与当前证据不符")
+        require(accepts(selected(pages,keep),keep,a,b,target), "联合删除中途丢失固定事件")
+        current = keep
+    return current
+
+
 def verify_comparison(report, original=None):
+    refined = report["schema"] == "cachescope/compare/2"
     free, fixed, comp = (report[key] for key in ("free", "fixed", "comparison"))
     same("第一份目标", free["goal"], "anomaly")
     free_notes, known_free = verify_single(free, original)
@@ -487,8 +518,11 @@ def verify_comparison(report, original=None):
         require(rebuild and item["references"] is None and len(item["positions"]) < len(best(True)["positions"]),
                 "额外间隔构造不符合条件")
         add("gap", item["positions"], True)
+    if refined and len(f["greedy"]["positions"]) < len(best(True)["positions"]):
+        add("anomaly-guided", f["greedy"]["positions"], False)
     same("重建与相互转用结果", comp["shared"], state())
     replay_limit = f["stats"]["limit"]
+    skipped, spent = [], 0
     for pinned, label, end, e, lower in [
             (True, "crossing", source["revisit"], c, lc),
             (False, "anomaly", len(pages), f, lf)]:
@@ -498,11 +532,18 @@ def verify_comparison(report, original=None):
             if method == "blocks" and end == e["stats"]["seedLength"]:
                 continue
             name = label + "-" + method
+            if refined and method == "single":
+                # Independent summation over the mandatory trial lengths.
+                required = sum(range(len(best(True)["positions"])-1, end))
+                if required > replay_limit:
+                    skipped.append(dict(source=name, minimum=required))
+                    continue
             require(pending, "缺少额外删除结果")
             item = pending.pop()
             same("额外候选顺序", item["source"], name)
             pos = item["positions"]
             used = integer(item["references"], 0, replay_limit, "额外试删重放量")
+            spent += used
             require(len(pos) == end or used >= len(pos), "额外试删重放量不足")
             if len(pos) == end and replay_limit >= end-1:
                 # A block probe can cost less than end-1 and still leave
@@ -511,6 +552,30 @@ def verify_comparison(report, original=None):
                         "额外试删没有检查完整起点")
             add(name, pos, pinned)
     require(not pending, "有未说明的额外试验")
+    if refined:
+        same("跳过的逐项试验", comp["skipped"], skipped)
+        same("联合删除前的区间", comp["preLocal"], state())
+        before = best(True)["positions"]
+        cap = 0 if len(before) == lc else min(replay_limit//8, 4*replay_limit-spent)
+        local = comp["local"]
+        same("联合删除预算", local["limit"], cap)
+        refs = integer(local["references"], 0, cap, "联合删除前缀处理数")
+        count = integer(local["improvements"], 0, len(before)-lc, "联合删除成功轮数")
+        passes = integer(local["passes"], count, min(refs,2*count+2), "联合删除轮数")
+        require(bool(passes) == bool(cap) == bool(refs), "联合删除轮数与预算不符")
+        require(type(local["exhausted"]) is bool, "联合删除中断标记错误")
+        require(type(local["cuts"]) is list and len(local["cuts"]) == count, "联合删除次数与记录不符")
+        if count:
+            after = comp["bestFixed"]["positions"]
+            same("联合删除最终原位", after, replay_cuts(pages,a,b,before,source,local["cuts"],refs))
+            require(passes >= count + sum(len(cut) == 2 for cut in local["cuts"]),
+                    "联合删除轮数不足")
+            add("local", after, True)
+        remaining = len(best(True)["positions"]) - lc
+        if local["exhausted"]:
+            require(remaining and refs == cap, "联合删除中断与计费不符")
+        elif cap and remaining:
+            require(passes >= count+min(2,remaining), "联合删除结束过早")
     final = state()
     same("比较区间", comp["final"], final)
     same("自由证据与来源", comp["bestFree"], best(False))
@@ -534,7 +599,7 @@ def verify_comparison(report, original=None):
 
 def verify(report, original=None):
     """A comparison passes --require-shortest only if BOTH optima are verified."""
-    if report["schema"] == "cachescope/compare/1":
+    if report["schema"] in ("cachescope/compare/1", "cachescope/compare/2"):
         return verify_comparison(report, original)
     notes, bound = verify_single(report, original)
     return notes, bound is not None and len(report["evidence"]["positions"]) == bound

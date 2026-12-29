@@ -50,7 +50,7 @@ test('comparison shows a verified cost or an interval and exports both original 
   const open = run([file,'--compare','--search','0','--json']);
   assert.equal(open.status,0);
   const data = JSON.parse(open.stdout);
-  assert.equal(data.schema,'cachescope/compare/1');
+  assert.equal(data.schema,'cachescope/compare/2');
   assert.deepEqual(data.comparison.final.extra,[0,3]);
   assert.equal(data.comparison.bestFixed.positions.at(-1),18);
   assert.deepEqual(data.free,JSON.parse(run([file,'--search','0','--json']).stdout));

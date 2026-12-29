@@ -169,7 +169,8 @@ class CertificateChecks(unittest.TestCase):
         self.assertTrue(passed)
         self.assertIn("恰好多 3 项", notes[-1])
         data = report("crossing", "--compare", "--limit", 17, "--search", 0)
-        self.assertEqual([v["references"] for v in data["comparison"]["attempts"]], [13, 17, 13, 17])
+        self.assertEqual([v["references"] for v in data["comparison"]["attempts"]], [13, 13])
+        self.assertEqual([v["minimum"] for v in data["comparison"]["skipped"]], [62, 62])
         notes, passed = verify(data)
         self.assertFalse(passed)
         self.assertIn("穷举可知应多留 3 项", notes[-1])
@@ -212,6 +213,26 @@ class CertificateChecks(unittest.TestCase):
         data["fixed"] = report("matrix", "--max", 24, "--keep-crossing")
         with self.assertRaisesRegex(ValueError, "原文件"):
             verify(data)
+
+    def test_joint_deletion_and_arithmetic_skips(self):
+        data = report("joint", "--compare", "--search", 0)
+        self.assertTrue(verify(data)[1])
+        c = data["comparison"]
+        self.assertEqual(c["local"]["improvements"], 1)
+        self.assertEqual(c["local"]["cuts"], [[1, 6]])
+        self.assertEqual(c["bestFree"]["source"], "local")
+        for name, val in [("passes", 0), ("references", 0), ("limit", 250001),
+                          ("improvements", 2), ("exhausted", True),
+                          ("cuts", [[1, 6, 8]]), ("cuts", [[1, 8]]), ("cuts", [[6, 1]])]:
+            with self.subTest(name=name):
+                wrong = copy.deepcopy(data)
+                wrong["comparison"]["local"][name] = val
+                with self.assertRaises(ValueError):
+                    verify(wrong)
+        limited = report("transpose", "--max", 32, "--compare", "--limit", 130, "--search", 0)
+        limited["comparison"]["skipped"][0]["minimum"] += 1
+        with self.assertRaisesRegex(ValueError, "跳过的逐项试验"):
+            verify(limited)
 
     def test_direct_search(self):
         word = "abcdefaghciajcdgcei"

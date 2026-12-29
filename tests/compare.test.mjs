@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../src/analyze.mjs';
-import { compareGoals } from '../src/compare-goals.mjs';
+import { compareGoals, compareEvidence } from '../src/compare-goals.mjs';
 import { comparisonSummary } from '../src/compare-format.mjs';
 import { auditSubsets } from '../src/subsets.mjs';
 import { summary } from '../src/format.mjs';
@@ -22,7 +22,7 @@ function check(text, options = {}) {
   assert.deepEqual(data.fixed, summary(analyze(text, { ...options, keepCrossing: true })));
   const { a, b, pages } = data.free;
   const target = sourceEvent(pages, a, b);
-  const { gap, operations, attempts, bestFree, bestFixed, shared, final } = data.comparison;
+  const { gap, operations, attempts, bestFree, bestFixed, shared, preLocal, local, final } = data.comparison;
   const convert = array => array.map(p => p-1);
   for (const best of [bestFree, bestFixed]) {
     const positions = convert(best.positions);
@@ -46,6 +46,8 @@ function check(text, options = {}) {
   }
   assert.ok(operations <= data.free.evidence.search.limit);
   assert.ok(attempts.length <= 5);
+  const spent = attempts.reduce((n,t) => n+(t.references ?? 0),0);
+  assert.ok(local.references <= local.limit && local.limit+spent <= 4*data.free.evidence.stats.limit);
   for (const item of attempts) {
     assert.equal(item.source === 'gap', item.references === null);
     assert.ok(item.references <= data.free.evidence.stats.limit);
@@ -55,7 +57,7 @@ function check(text, options = {}) {
     const f = auditSubsets(pages, a, b).best.length;
     const c = auditSubsets(pages, a, b, target).best.length;
     if (gap) assert.ok(gap.lower <= c);
-    for (const { free, fixed, extra } of [shared, final]) {
+    for (const { free, fixed, extra } of [shared, preLocal, final]) {
       assert.ok(free.floor <= f && f <= free.upper);
       assert.ok(fixed.floor <= c && c <= fixed.upper);
       assert.ok(extra[0] <= c-f && c-f <= extra[1]);
@@ -71,7 +73,11 @@ test('two-goal comparison separates optimal lengths from candidate lengths', () 
   assert.deepEqual([full.bestFree.event.page, full.bestFixed.event.page], [5,6]);
   const open = check(text,{search:0, limit:17});
   assert.deepEqual(open.final.extra, [0,3]);
-  assert.deepEqual(open.attempts.map(i => i.references), [13,17,13,17]);
+  assert.deepEqual(open.attempts.map(i => i.references), [13,13]);
+  assert.deepEqual(open.skipped.map(i => i.minimum), [62,62]);
+  const { free,fixed } = compareGoals(text,{search:0,limit:17});
+  const prior = compareEvidence(free,fixed,false);
+  assert.deepEqual(prior.attempts.map(i => i.references), [13,17,13,17]);
   const stop = check(text,{search:0, limit:0});
   assert.equal(stop.attempts.length, 0);
   assert.deepEqual(stop.final.extra, [0,3]);

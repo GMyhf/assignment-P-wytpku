@@ -4,6 +4,7 @@ import { subsequence } from './input.mjs';
 
 export const methodNames = {
   anomaly: '自由目标原解', crossing: '固定目标原解', gap: '装入间隔重建',
+  'anomaly-guided': '自由中间解', local: '联合删除',
   'anomaly-blocks': '自由分块', 'anomaly-single': '自由逐项',
   'crossing-blocks': '固定分块', 'crossing-single': '固定逐项',
 };
@@ -11,11 +12,12 @@ export const methodNames = {
 export function comparisonSummary({ free, fixed, comparison }) {
   const external = item => ({ ...item, positions: Array.from(item.positions, p => p+1) });
   return {
-    schema: 'cachescope/compare/1',
+    schema: 'cachescope/compare/2',
     free: summary(free),
     fixed: fixed && summary(fixed),
     comparison: comparison && {
       ...comparison,
+      local: { ...comparison.local, cuts: comparison.local.cuts.map(row => row.map(i => i+1)) },
       attempts: comparison.attempts.map(external),
       bestFree: external(comparison.bestFree),
       bestFixed: external(comparison.bestFixed),
@@ -77,5 +79,12 @@ export function* formatComparison({ free, fixed, comparison }, steps = false) {
     if (trial.references !== null) {
       yield `额外${methodNames[trial.source]}重放 ${trial.references}/${free.evidence.stats.limit} 项，得到 ${trial.positions.length} 项。`;
     }
+  }
+  for (const item of comparison.skipped) {
+    yield `跳过${methodNames[item.source]}，要缩短至少需重放 ${item.minimum} 项，超过单份预算。`;
+  }
+  const local = comparison.local;
+  if (local.limit) {
+    yield `利用试删余额联合删除，检查 ${local.references}/${local.limit} 个前缀位置，成功 ${local.improvements} 轮。`;
   }
 }
