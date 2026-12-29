@@ -66,9 +66,10 @@ class Catalog {
 
     void emit(const State& s, int remaining, Count begin) {
         if (!remaining) {
-            const int optimum = Subsets(a, b, word).shortest(first);
-            if (!optimum || s.delta <= 0) throw std::logic_error("generator disagrees with oracle");
-            std::cout << word << ',' << optimum << '\n';
+            if (s.delta <= 0) throw std::logic_error("nonpositive word");
+            const auto result = Subsets(a, b, word).solve(first);
+            std::cout << word << ',' << result.free_length << ',' << result.locked_length
+                      << ',' << result.event << '\n';
             --need;
             target += stride;
             return;
@@ -117,6 +118,22 @@ public:
         emit({}, n, 0);
         if (need) throw std::logic_error("incomplete output");
     }
+
+    // Inverse of select, useful for locating and independently rerunning
+    // one example without streaming every lexicographically earlier one.
+    Count rank(int n, const std::string& pattern) {
+        if (static_cast<int>(pattern.size()) != n) throw std::invalid_argument("check pattern length");
+        Count offset = 0;
+        State s;
+        for (int i = 0; i < n; ++i) {
+            const int current = pattern[i] - 'a' + 1;
+            if (current < 1 || current > s.used + 1) throw std::invalid_argument("not a restricted-growth string");
+            for (int p = 1; p < current; ++p) offset += ways(s.append(a, b, p), n - i - 1);
+            s = s.append(a, b, current);
+        }
+        if (s.delta <= 0) throw std::invalid_argument("not a positive pattern");
+        return offset;
+    }
 };
 
 Count number(const std::string& s) {
@@ -130,8 +147,8 @@ Count number(const std::string& s) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 4 && argc != 6 && argc != 7) {
-            throw std::invalid_argument("catalog A B N [OFFSET COUNT [STRIDE]]");
+        if (argc < 4 || argc > 7) {
+            throw std::invalid_argument("catalog A B N [PATTERN | OFFSET COUNT [STRIDE]]");
         }
         const auto a = number(argv[1]), b = number(argv[2]), n = number(argv[3]);
         if (!a || b <= a || b > max_b || !n || n > max_n) {
@@ -140,6 +157,7 @@ int main(int argc, char** argv) {
         std::ios::sync_with_stdio(false);
         Catalog catalog(static_cast<int>(a), static_cast<int>(b));
         if (argc == 4) std::cout << catalog.ways({}, static_cast<int>(n)) << '\n';
+        else if (argc == 5) std::cout << catalog.rank(static_cast<int>(n), argv[4]) << '\n';
         else catalog.select(static_cast<int>(n), number(argv[4]), number(argv[5]),
                             argc == 7 ? number(argv[6]) : 1);
         if (!std::cout) throw std::runtime_error("output failed");

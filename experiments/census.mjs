@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { analyze } from '../src/analyze.mjs';
-import { faults, difference } from '../tests/reference.mjs';
+import { header } from './census-format.mjs';
 
 const binary = fileURLToPath(new URL('../build/catalog', import.meta.url));
 const [a, b, n, sample, offset = 0] = process.argv.slice(2).map(Number);
@@ -30,86 +30,155 @@ const finished = new Promise((resolve, reject) => {
   child.on('close', (code) => resolve(code));
 });
 
-function empty() {
+function counts() {
   return {
-    bound: 0, exact: 0, single: 0, partial: 0,
-    greedyOptimal: 0, answerOptimal: 0, shorter: 0, saved: 0,
-    difficulty: 0, difficultWord: '', largestGain: 0, gainWord: '',
-    optimum: new Uint32Array(n + 1),
+    bound:0, exact:0, single:0, partial:0, greedyOptimal:0, answerOptimal:0, shorter:0, saved:0,
+    maxOps:0, hardCase:'', maxGain:0, gainCase:'', optimum:new Uint32Array(n+1),
+    sumOps:0, sumReferences:0, unresolvedCase:'', suboptimalCase:'',
   };
+}
+
+function fields(row) {
+  const histogram = [];
+  row.optimum.forEach((v,k) => { if (v) histogram.push(`${k}=${v}`); });
+  return [row.bound,row.exact,row.single,row.partial,row.greedyOptimal,row.answerOptimal,
+    row.shorter,row.saved,row.maxOps,row.hardCase,row.maxGain,row.gainCase,histogram.join('|'),
+    row.sumOps,row.sumReferences,row.unresolvedCase,row.suboptimalCase];
+}
+
+function empty() {
+  return { free:counts(), fixed:counts(), changedEvent:0, changedPage:0,
+    strictCost:0, totalCost:0, maxCost:0, costCase:'', switchAtSameOptimum:0, loadsDiffer:0 };
+}
+
+// Literal FIFO queues and eviction records. 'code' uses letters a..t for
+// original one-based positions 1..20, as in the C++ stream.
+function replay(pages, positions = null, drop = -1) {
+  const left = [], right = [], smallIn = [], largeIn = [], out = [];
+  let x = 0, y = 0, code = '', last = -1;
+  const size = positions ? positions.length : pages.length;
+  for (let j = 0; j < size; ++j) {
+    if (j === drop) continue;
+    const i = positions ? positions[j] : j;
+    if (i <= last || i >= n) throw new Error('invalid index map');
+    const page = pages[i];
+    last = i;
+    if (!left.includes(page)) {
+      if (left.length === a) left.shift();
+      left.push(page);
+      smallIn[page] = i;
+      ++x;
+    }
+    if (!right.includes(page)) {
+      if (right.length === b) out[right.shift()] = i;
+      right.push(page);
+      ++y;
+      if (!code && y > x) code = String.fromCharCode(97+smallIn[page],97+largeIn[page],97+out[page],97+i);
+      largeIn[page] = i;
+    }
+  }
+  return { x, y, code, end:code.charCodeAt(3) === 97+last };
+}
+
+function matches(event,code,pages) {
+  return event && event.page === pages[event.revisit-1] &&
+    code === String.fromCharCode(96+event.smallLoad,96+event.largeLoad,96+event.eviction,96+event.revisit);
 }
 
 let seen = 0;
 let previous = '';
 let row = empty();
 function consume(line) {
-  const [word, label] = line.split(',');
-  const truth = Number(label);
-  const pages = Array.from(word, (c) => c.charCodeAt(0) - 97);
-  const result = analyze(pages.join(' '), { maximum: b, pair: [a, b] });
-  const e = result.evidence;
+  const [word, first, second, code] = line.split(',');
+  const free = +first, fixed = +second;
   function fail(reason) {
     throw new Error(`${a}->${b}, n=${n}, rank=${start + seen * stride}, ${line}: ${reason}`);
   }
-  if (word.length !== n || word <= previous || !Number.isInteger(truth) || truth < 1 || truth > n) {
-    fail('malformed or out-of-order label');
-  }
+  if (word.length !== n || word <= previous || !Number.isInteger(free) || !Number.isInteger(fixed) ||
+      free < 1 || fixed < free || fixed > n || !/^[a-t]{4}$/.test(code)) fail('malformed label');
   previous = word;
-  if (!e || result.delta <= 0 ||
-      result.fifo[a - 1] !== faults(pages, a) || result.fifo[b - 1] !== faults(pages, b)) {
-    fail('source replay');
-  }
-  const reduced = new Array(e.positions.length);
-  for (let j = 0; j < e.positions.length; ++j) {
-    const k = e.positions[j];
-    if (k >= n || (j && k <= e.positions[j - 1])) fail('positions');
-    reduced[j] = pages[k];
-    if (e.log.trace.labels[e.log.trace.ids[j]] !== pages[k]) fail('page mapping');
-  }
-  if (e.delta <= 0 || faults(reduced, a) !== e.log.small.loads.length ||
-      faults(reduced, b) !== e.log.large.loads.length) fail('cold replay');
-  const size = reduced.length;
-  const { upper, states, bindings } = e.search;
-  const proved = e.status === 'bound' || e.status === 'exact';
-  if (e.floor > truth || size < truth || upper < size || (proved && size !== truth)) {
-    fail('incorrect lower or upper bound');
-  }
-  if (!proved) {
-    const checked = e.status === 'single' ? size : e.stats.checked;
-    for (let j = 0; j < checked; ++j) {
-      if (difference(reduced.slice(0, j).concat(reduced.slice(j + 1)), a, b) > 0) {
-        fail('incorrect single-deletion claim');
+  const pages = Array.from(word, (c) => c.charCodeAt(0)-97);
+  const source = replay(pages);
+  if (source.x >= source.y || code !== source.code) fail('source event');
+  const text = pages.join(' ');
+  function inspect(keepCrossing, truth, group) {
+    const result = analyze(text, { maximum:b, pair:[a,b], keepCrossing });
+    const e = result.evidence;
+    if (!e || result.delta !== source.y-source.x || result.fifo[a-1] !== source.x ||
+        result.fifo[b-1] !== source.y || !matches(result.explanation.crossing,code,pages) ||
+        (keepCrossing ? !matches(e.target,code,pages) : e.target !== null)) fail('source replay');
+    const r = replay(pages,e.positions);
+    if (r.y <= r.x || e.delta !== r.y-r.x || r.x !== e.log.small.loads.length ||
+        r.y !== e.log.large.loads.length || !matches(e.event,r.code,pages) ||
+        (keepCrossing && (!r.end || r.code !== code))) fail('cold replay');
+    const size = e.positions.length;
+    for (let j = 0; j < size; ++j) {
+      if (e.log.trace.labels[e.log.trace.ids[j]] !== pages[e.positions[j]]) fail('page mapping');
+    }
+    const { upper, states, bindings } = e.search;
+    const greedy = e.greedy.positions;
+    const proved = e.status === 'bound' || e.status === 'exact';
+    if (upper !== greedy.length || e.floor > truth || size < truth || upper < size ||
+        (proved && (size !== truth || e.floor !== size))) fail('incorrect lower or upper bound');
+    if (greedy !== e.positions) {
+      const g = replay(pages,greedy);
+      if (g.y <= g.x || (keepCrossing && (!g.end || g.code !== code))) fail('greedy upper bound');
+    }
+    // When the greedy length is the true optimum, no shorter subset can
+    // meet the goal. Otherwise also recheck the reported one-item trials.
+    if (upper !== truth) {
+      const checked = e.greedy.status === 'single' ? upper : e.stats.checked;
+      for (let j = 0; j < checked; ++j) {
+        const trial = replay(pages,greedy,j);
+        if (trial.y > trial.x && (!keepCrossing || (trial.end && trial.code === code))) {
+          fail('incorrect single-deletion claim');
+        }
       }
     }
+    ++group[e.status];
+    ++group.optimum[truth];
+    group.greedyOptimal += upper === truth;
+    group.answerOptimal += size === truth;
+    group.shorter += size < upper;
+    group.saved += upper-size;
+    group.sumOps += states+bindings;
+    group.sumReferences += e.stats.references;
+    if (states+bindings > group.maxOps) {
+      group.maxOps = states+bindings;
+      group.hardCase = word;
+    }
+    if (upper-size > group.maxGain) {
+      group.maxGain = upper-size;
+      group.gainCase = word;
+    }
+    if (!proved && !group.unresolvedCase) group.unresolvedCase = word;
+    if (size !== truth && !group.suboptimalCase) group.suboptimalCase = word;
+    return e.event;
   }
-  ++row[e.status];
-  ++row.optimum[truth];
-  row.greedyOptimal += upper === truth;
-  row.answerOptimal += size === truth;
-  row.shorter += size < upper;
-  row.saved += upper - size;
-  if (states + bindings > row.difficulty) {
-    row.difficulty = states + bindings;
-    row.difficultWord = word;
-  }
-  if (upper - size > row.largestGain) {
-    row.largestGain = upper - size;
-    row.gainWord = word;
+  const event = inspect(false, free, row.free);
+  const target = inspect(true, fixed, row.fixed);
+  const switched = !matches(event,code,pages);
+  row.changedEvent += switched;
+  row.changedPage += event.page !== target.page;
+  row.switchAtSameOptimum += switched && free === fixed;
+  row.loadsDiffer += target.smallLoad !== target.largeLoad;
+  row.strictCost += fixed > free;
+  row.totalCost += fixed-free;
+  if (fixed-free > row.maxCost) {
+    row.maxCost = fixed-free;
+    row.costCase = word;
   }
   ++seen;
   if (seen % batch === 0 || seen === count) {
     const length = seen % batch || batch;
-    const histogram = [];
-    row.optimum.forEach((v, k) => { if (v) histogram.push(`${k}=${v}`); });
-    console.log([a,b,n,total,start + (seen - length) * stride,length,stride,
-      row.bound,row.exact,row.single,row.partial,row.greedyOptimal,row.answerOptimal,
-      row.shorter,row.saved,row.difficulty,row.difficultWord,row.largestGain,row.gainWord,
-      histogram.join('|')].join(','));
+    console.log([a,b,n,total,start+(seen-length)*stride,length,stride,
+      ...fields(row.free),...fields(row.fixed),row.changedEvent,row.changedPage,row.strictCost,
+      row.totalCost,row.maxCost,row.costCase,row.switchAtSameOptimum,row.loadsDiffer].join(','));
     row = empty();
   }
 }
 
-console.log('a,b,n,total,offset,count,stride,bound,exact,single,partial,greedyOptimal,answerOptimal,shorter,saved,maxOps,hardCase,maxGain,gainCase,optimum');
+console.log(header);
 let buffer = '';
 try {
   child.stdout.setEncoding('ascii');

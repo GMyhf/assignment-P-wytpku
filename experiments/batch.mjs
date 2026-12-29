@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { readRows } from './census-format.mjs';
 
 const binary = fileURLToPath(new URL('../build/catalog', import.meta.url));
 const program = fileURLToPath(new URL('./census.mjs', import.meta.url));
@@ -19,7 +20,6 @@ function run(a, b, n) {
   const total = Number(execFileSync(binary, args, { encoding: 'utf8' }).trim());
   if (!total) return;
   const count = total <= 120_000_000 ? total : 100_000;
-  const stride = Math.floor(total / count);
   const file = join(out, name + '.csv');
   const partial = file + '.part';
   const pending = !existsSync(file);
@@ -33,26 +33,19 @@ function run(a, b, n) {
     if (task.status !== 0) throw new Error(`${name} interrupted, status ${task.status}`);
   }
 
-  let done = 0;
-  let improved = 0;
-  let unresolved = 0;
-  const rows = readFileSync(pending ? partial : file, 'utf8').trim().split('\n').slice(1);
+  let improved = 0, unresolved = 0, fixedImproved = 0, fixedUnresolved = 0, cost = 0;
+  const rows = readRows(readFileSync(pending ? partial : file, 'utf8'),a,b,n,total,count);
   for (const row of rows) {
-    const v = row.split(',').map(Number);
-    if (v[0] !== a || v[1] !== b || v[2] !== n || v[3] !== total ||
-        v[4] !== Math.floor(stride / 2) + done * stride || v[6] !== stride ||
-        v[5] !== v[7] + v[8] + v[9] + v[10] || v[11] > v[12] || v[12] > v[5]) {
-      throw new Error(`invalid batch row ${row}`);
-    }
-    done += v[5];
-    improved += v[13];
-    unresolved += v[9] + v[10];
+    improved += row.shorter;
+    unresolved += row.single + row.partial;
+    fixedImproved += row.fixedShorter;
+    fixedUnresolved += row.fixedSingle + row.fixedPartial;
+    cost += row.strictCost;
   }
-  if (done !== count) throw new Error(`incomplete output ${name}`);
   if (pending) renameSync(partial, file);
-  tested += done;
+  tested += count;
   console.log(new Date().toISOString(), pending ? 'done' : 'exists', name,
-    done, 'improved', improved, 'unresolved', unresolved);
+    count, 'improved', improved, fixedImproved, 'unresolved', unresolved, fixedUnresolved, 'cost', cost);
 }
 
 // No positivity formula is used to select cells. The independent count
