@@ -34,6 +34,16 @@ build/catalog: experiments/catalog.cpp experiments/subset.hpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) experiments/catalog.cpp -o $@
 
+build/gap-catalog: experiments/gap-catalog.cpp experiments/subset.hpp
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) experiments/gap-catalog.cpp -o $@
+
+.PHONY: gaps
+gaps: build/gap-catalog
+	CACHESCOPE_ALL_GAPS=1 node --test tests/gap.test.mjs
+	node experiments/check-gaps.mjs > build/gaps.csv
+	diff -u experiments/results/gaps.csv build/gaps.csv
+
 .PHONY: check-catalog
 check-catalog: build/catalog
 	node experiments/check-catalog.mjs
