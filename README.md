@@ -20,4 +20,4 @@ node --test tests/*.test.mjs
 
 ### 从原记录取出证据
 
-`node cli.mjs examples/trap.txt --steps` 会在同一容量对上重新从空队列运行删减后的子序列，原下标从 1 开始。缩减器尝试成块保留、成块删除和逐项删除，思路参考 [Zeller 与 Hildebrandt 的 ddmin](https://www.cs.purdue.edu/homes/xyzhang/spring07/Papers/delta-debugging.pdf#page=5)。`--limit 0` 可观察停止试删后的验证状态。
+`node cli.mjs examples/trap.txt --steps` 会在同一容量对上重新从空队列运行删减后的子序列，原下标从 1 开始。缩减器尝试成块保留、成块删除和逐项删除，思路参考 [Zeller 与 Hildebrandt 的 ddmin](https://www.cs.purdue.edu/homes/xyzhang/spring07/Papers/delta-debugging.pdf#page=5)。`--limit 0 --search 0` 可观察停止试删后的验证状态。

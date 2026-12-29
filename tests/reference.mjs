@@ -47,3 +47,23 @@ export function generator(seed) {
     return Math.floor((seed / 4294967296) * limit);
   };
 }
+
+// Enumerate every subset, including the empty one, with no FIFO-specific
+// lower bound. Kept only for tiny regression cases.
+export function subsetCounts(pages, a, b) {
+  if (pages.length > 20) throw new RangeError('Tiny-input oracle only');
+  const counts = Array(pages.length + 1).fill(0);
+  const chosen = [];
+  function visit(i) {
+    if (i === pages.length) {
+      if (difference(chosen, a, b) > 0) ++counts[chosen.length];
+      return;
+    }
+    visit(i + 1);
+    chosen.push(pages[i]);
+    visit(i + 1);
+    chosen.pop();
+  }
+  visit(0);
+  return counts;
+}

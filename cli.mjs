@@ -5,9 +5,9 @@ import { MAX_CHARS } from './src/input.mjs';
 import { analyze } from './src/analyze.mjs';
 import { formatResult, summary } from './src/format.mjs';
 
-const usage = `用法  node cli.mjs <文件或 -> [--max K] [--pair A B] [--limit N] [--steps | --json]
+const usage = `用法  node cli.mjs <文件或 -> [--max K] [--pair A B] [--limit N] [--search N] [--steps | --json]
 输入  非负整数页号，以空格、换行或逗号分隔。用 - 从标准输入读取。
-预算  --limit 限制删减试验中合计重放的访问条数。
+预算  --limit 限制删减试验中合计重放的访问条数，--search 限制精确搜索操作数。
 示例  node cli.mjs examples/classic.txt --pair 3 4 --steps
       printf '1 2 1 3' | node cli.mjs - --json`;
 
@@ -21,6 +21,7 @@ function argumentsFor(args) {
     const arg = args[i];
     if (arg === '--max') options.maximum = integer(args[++i]);
     else if (arg === '--limit') options.limit = integer(args[++i]);
+    else if (arg === '--search') options.search = integer(args[++i]);
     else if (arg === '--pair') options.pair = [integer(args[++i]), integer(args[++i])];
     else if (arg === '--steps') options.steps = true;
     else if (arg === '--json') options.json = true;

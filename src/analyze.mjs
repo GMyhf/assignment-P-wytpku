@@ -4,10 +4,12 @@ import { parseTrace, validateRange, subsequence } from './input.mjs';
 import { fifoCurve, anomalies } from './fifo.mjs';
 import { replay } from './replay.mjs';
 import { reduce } from './reduce.mjs';
+import { improve, searchMeter, DEFAULT_SEARCH_LIMIT } from './search.mjs';
 
 export function analyze(text, options = {}) {
   const { maximum = 8, pair = null } = options;
   validateRange(maximum, pair);
+  const meter = searchMeter(options.search ?? DEFAULT_SEARCH_LIMIT);
   const trace = parseTrace(text);
   const fifo = fifoCurve(trace, maximum);
   const pairs = anomalies(fifo);
@@ -20,8 +22,9 @@ export function analyze(text, options = {}) {
     maximum, fifo, pairs, a, b, delta, original,
     explanation: explain(original), bound: minimumLength(a, b), evidence: null,
   };
-  const candidate = reduce(original, options);
-  if (candidate) {
+  const greedy = reduce(original, options);
+  if (greedy) {
+    const candidate = improve(original, greedy, meter);
     // Never splice states from the source replay. Validate order and start
     // both queues cold, even on a budget cutoff.
     const log = replay(subsequence(trace, candidate.positions), a, b);
