@@ -177,3 +177,26 @@ ui: check-page
 
 screenshots: check-page
 	node tests/browser.mjs --screenshots
+
+# Measured times vary. Only the summary of the saved data is diffed.
+.PHONY: time-sample time-core time-ui time-audit
+time-sample: build/workloads
+	mkdir -p build/timing-sample
+	node experiments/time/curves.mjs --sample > build/timing-sample/curves.csv
+	node experiments/time/solve.mjs --sample > build/timing-sample/solve.csv
+	node experiments/time/paired.mjs --sample > build/timing-sample/paired.csv
+
+time-core: build/workloads
+	mkdir -p build/timing
+	node experiments/time/curves.mjs > build/timing/curves.csv
+	node experiments/time/solve.mjs > build/timing/solve.csv
+	node experiments/time/paired.mjs > build/timing/paired.csv
+
+time-ui: check-page build/workloads
+	mkdir -p build/timing
+	node experiments/time/browser.mjs > build/timing/browser.csv
+
+time-audit:
+	mkdir -p build
+	python3 experiments/time/report.py > build/timing-report.md
+	diff -u experiments/results/time/summary.md build/timing-report.md
