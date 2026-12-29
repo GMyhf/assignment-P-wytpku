@@ -5,6 +5,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { checkAlignment } from './browser-alignment.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -547,6 +548,7 @@ try {
   await fixedCrossing();
   await goalReplay();
   await goalCutoffs();
+  await checkAlignment({page,example,compare,done,shot,size,exported});
   await budgets();
   await editing();
   await layout();

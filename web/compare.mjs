@@ -4,6 +4,7 @@ import { MAX_TRIALS, deletionTable, trialCounter } from '../src/trial.mjs';
 import { MAX_AUDIT } from '../src/subsets.mjs';
 import { runTask } from './compute.mjs';
 import { recoveredPositions } from './diagnosis.mjs';
+import { openAlignment } from './alignment.mjs';
 import { $, put, node, button, label, origin, number, download } from './helpers.mjs';
 
 function block(title, text) {
@@ -234,6 +235,11 @@ export function openComparison(r, views, choose) {
   }
   put('comparison-title', '核验 ' + r.a + ' → ' + r.b + ' 框');
   body.replaceChildren(statusLine(r,visit));
+  if (views.greedy) {
+    const align = button('对齐贪心与证据的原下标','inline-step',() => openAlignment(views,visit));
+    align.id = 'align-single';
+    body.firstChild.append(align);
+  }
   const n = r.original.trace.ids.length;
   if (n <= 64) body.append(choiceGrid(r));
   if (n <= MAX_AUDIT) body.append(independent(r,dialog));

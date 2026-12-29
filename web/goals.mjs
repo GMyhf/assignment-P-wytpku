@@ -3,6 +3,7 @@ import { lengthLabel, methodNames } from '../src/compare-format.mjs';
 import { $, put, show, node, button, number } from './helpers.mjs';
 import { renderStages } from './diagnosis.mjs';
 import { runTask } from './compute.mjs';
+import { openAlignment } from './alignment.mjs';
 
 function viewsFor(pair, raw) {
   const { free, comparison:c } = pair;
@@ -132,6 +133,10 @@ export function connectGoals(task, result, views, spec, player, setExport) {
     events(c,player.choose);
     explain(pair,player.choose);
     player.load(result,cache.views,spec);
+    $('align-goals').onclick = () => {
+      player.stop();
+      openAlignment(cache.views,player.choose);
+    };
     setExport(pair);
   }
   $('compare-goals').onclick = () => {
@@ -161,6 +166,7 @@ export function connectGoals(task, result, views, spec, player, setExport) {
     cancel?.();
     cache = null;
     $('return-single').onclick = $('compare-goals').onclick = null;
+    $('align-goals').onclick = null;
     $('goal-events').replaceChildren();
     $('goal-methods').replaceChildren();
     displayMode('single');

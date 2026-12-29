@@ -154,7 +154,10 @@
             </div>
           </div>
           <div id="dual-note" hidden>
-            <p id="goal-events"></p>
+            <div class="row goal-links">
+              <p id="goal-events"></p>
+              <button class="link" id="align-goals"><svg class="icon"><use href="#i-compare"/></svg>对齐原下标</button>
+            </div>
             <details id="goal-details">
               <summary>核对最短长度、解的来源与追加预算</summary>
               <div id="goal-methods"></div>
@@ -211,6 +214,7 @@
       <h3>要保留原来的反超吗？</h3>
       <p>默认只保留整条记录的大侧缺页更多这个性质，可能换一页或换一次访问。选择“保留原反超”会让证据在原来首次反超的重访步结束，并保留该页最近装入两侧队列和被大侧淘汰的原位置。此时只比较符合这个条件的解。试试“取舍”示例，查看 12 项与 15 项的差别。</p>
       <p>点“比较两种目标”查看两种最短长度之差。两份单独求解各使用当前预算。比较时还可用最多四份重放和一份搜索预算，核对可转用的解，尝试联合删除。只要长度未定，就看显示的上下界。点三个长度可切换回放，“导出比较 JSON”包含两份原报告和追加结果。“返回单独分析”可恢复原来的回放位置。</p>
+      <p>两份解同样短也可能选了不同的下标。点“对齐原下标”，先看共同保留多少项，再用“命中变化”找出与原记录表现不同的访问。标记显示每条轨迹自己的反超页何时装入、逐出和重访。这里比较当前两份证据，其他同长解可能有不同的重合位置。</p>
       <h3>试一试为什么不能只删</h3>
       <p>打开“对照删法”，查看逐项删除的结果，或手动组合保留的下标。短记录还能另行遍历全部子集。达到通用下界或搜尽更短层才标记“已证最短”。单删不可约只说明再删任何一项都会失效。</p>
       <h3>换成自己的输入</h3>
@@ -226,6 +230,13 @@
       <button class="plain close" aria-label="关闭对照" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
     <div class="dialog-body" id="comparison-body"></div>
+  </dialog>
+  <dialog id="alignment" aria-labelledby="alignment-title">
+    <div class="dialog-title row">
+      <h2 id="alignment-title">按原下标对齐</h2>
+      <button class="plain close" aria-label="关闭原下标对齐" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body" id="alignment-body"></div>
   </dialog>
   <script id="examples" type="application/json">/* EXAMPLES */</script>
   <script id="bundle">/* SCRIPT */</script>

@@ -103,6 +103,7 @@ export function renderStages(views, select) {
   const all = Object.values(views);
   show('stages', all.length > 1);
   stages.classList.toggle('paired',Boolean(views.fixed));
+  stages.classList.toggle('large-counts',views.raw.log.trace.ids.length >= 10000);
   stages.replaceChildren();
   for (const view of all) {
     if (!views.fixed && view.id !== 'raw') stages.append(node('span', 'stage-arrow', '→'));
@@ -113,7 +114,7 @@ export function renderStages(views, select) {
     const right = node('span', 'stage-description');
     if (view.range) {
       const { floor, upper } = view.range;
-      right.textContent = floor === upper ? '已证最短' : `最短 ${floor}～${upper} 项`;
+      right.textContent = floor === upper ? '已证最短' : `最短 ${number(floor)}～${number(upper)} 项`;
     } else if (view.id === 'final') right.textContent = view.status === 'exact' && view.target
       ? '条件下最短' : kind(view.status);
     else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';

@@ -32,3 +32,15 @@
   #stages.paired .stage-data { max-width: 100%; }
   #stages.paired .stage { overflow-wrap: anywhere; }
 }
+
+.stage-data strong { white-space: nowrap; }
+@media (max-width: 445px) {
+  #stages.large-counts { flex-direction: column; }
+  #stages.large-counts .stage {
+    flex: auto; align-items: center; flex-direction: row; padding: 7px; gap: 3px;
+  }
+  #stages.large-counts .stage-data { display: flex; align-items: center; gap: 2px; flex: none; }
+  #stages.large-counts .stage-name { min-width: 63px; margin: 0; white-space: nowrap; }
+  #stages.large-counts .stage-description { align-self: center; text-align: end; }
+  #stages.large-counts strong { font-size: 16px; }
+}
