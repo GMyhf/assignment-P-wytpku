@@ -17,8 +17,14 @@ export function* formatSteps(log) {
   }
 }
 
+export function certainty(evidence) {
+  if (evidence.status === 'bound') return '已证全局最短，达到理论下界';
+  if (evidence.status === 'single') return '已验证再删任一项都会失效，未证全局最短';
+  return `仅验证有效，单删已检查 ${evidence.stats.checked}/${evidence.positions.length} 项`;
+}
+
 export function summary(result) {
-  const { original, maximum, fifo, pairs, a, b, delta } = result;
+  const { original, maximum, fifo, pairs, a, b, delta, evidence } = result;
   return {
     length: original.trace.ids.length,
     unique: original.trace.labels.length,
@@ -27,16 +33,34 @@ export function summary(result) {
     firstSplit: original.firstSplit,
     firstGain: original.firstGain,
     firstCross: original.firstCross,
+    evidence: evidence ? {
+      status: evidence.status,
+      floor: evidence.floor,
+      stats: evidence.stats,
+      positions: Array.from(evidence.positions, (i) => i + 1),
+      pages: Array.from(evidence.log.trace.ids, (id) => original.trace.labels[id]),
+      small: evidence.log.small.loads.length,
+      large: evidence.log.large.loads.length,
+      delta: evidence.delta,
+      explanation: evidence.explanation,
+    } : null,
   };
 }
 
+function preview(values) {
+  if (values.length <= 48) return values.join(' ');
+  return values.slice(0, 24).join(' ') + ' … ' + values.slice(-12).join(' ') +
+    `（共 ${values.length} 项，--json 可看完整记录）`;
+}
+
 export function* formatResult(result, steps = false) {
-  const { length, unique, maximum, fifo, pairs, a, b, delta, firstSplit, firstGain, firstCross } = summary(result);
+  const data = summary(result);
+  const { length, unique, maximum, fifo, pairs, a, b, delta, firstSplit, firstGain, firstCross } = data;
   yield `原记录 ${length} 次访问，${unique} 个不同页。冷启动，全相联，等长页。`;
   yield `FIFO 缺页（容量 1…${maximum}） ${fifo.join(' ')}`;
   const matches = pairs.map((p) => `${p.a}→${p.b}(+${p.delta})`);
   yield matches.length ? '扩容异常 ' + matches.join('、') : '扫描范围内无总缺页数上升的容量对。';
-  yield `选定 ${a}→${b} 框，缺页 ${fifo[a-1]}→${fifo[b-1]}，Δ（大容量缺页 − 小容量缺页）= ${signed(delta)}。`;
+  yield `选定 ${a}→${b} 框，缺页 ${fifo[a - 1]}→${fifo[b - 1]}，Δ（大容量缺页 − 小容量缺页）= ${signed(delta)}。`;
   if (firstSplit) yield `首次命中结果不同在第 ${firstSplit} 步。`;
   if (firstGain) yield `首次仅大容量缺页在第 ${firstGain} 步。`;
   if (firstCross) {
@@ -50,8 +74,19 @@ export function* formatResult(result, steps = false) {
   }
   if (result.bound === null) yield '所选容量在此模型中不可能出现扩容异常。';
   else yield `该容量对在任意冷启动记录中至少需要 ${result.bound} 次访问才可能出现异常。`;
+  if (data.evidence) {
+    const { pages, positions, small, large, stats } = data.evidence;
+    yield `证据 ${length}→${pages.length} 项，重新冷启动缺页 ${small}→${large}。${certainty(result.evidence)}。`;
+    yield `原下标（从 1 起） ${preview(positions)}`;
+    yield `页号 ${preview(pages)}`;
+    yield `删减试验 ${stats.trials} 次，重放 ${stats.references}/${stats.limit} 项。`;
+  }
   if (steps) {
     yield '原记录逐步回放（中为命中，缺−x 为缺页且淘汰 x，括号内为累计缺页）';
     yield* formatSteps(result.original);
+    if (result.evidence && data.evidence.pages.length !== length) {
+      yield '删减后从空队列重放（原位只表示出处）';
+      yield* formatSteps(result.evidence.log);
+    }
   }
 }

@@ -1,10 +1,12 @@
 import { minimumLength } from './bounds.mjs';
 import { explain } from './explain.mjs';
-import { parseTrace, validateRange } from './input.mjs';
+import { parseTrace, validateRange, subsequence } from './input.mjs';
 import { fifoCurve, anomalies } from './fifo.mjs';
 import { replay } from './replay.mjs';
+import { reduce } from './reduce.mjs';
 
-export function analyze(text, { maximum = 8, pair = null } = {}) {
+export function analyze(text, options = {}) {
+  const { maximum = 8, pair = null } = options;
   validateRange(maximum, pair);
   const trace = parseTrace(text);
   const fifo = fifoCurve(trace, maximum);
@@ -14,5 +16,20 @@ export function analyze(text, { maximum = 8, pair = null } = {}) {
   const [a, b] = pair ?? (preferred ? [preferred.a, preferred.b] : fallback);
   const delta = fifo[b - 1] - fifo[a - 1];
   const original = replay(trace, a, b);
-  return { maximum, fifo, pairs, a, b, delta, original, explanation: explain(original), bound: minimumLength(a, b) };
+  const result = {
+    maximum, fifo, pairs, a, b, delta, original,
+    explanation: explain(original), bound: minimumLength(a, b), evidence: null,
+  };
+  const candidate = reduce(original, options);
+  if (candidate) {
+    // Never splice states from the source replay. Validate order and start
+    // both queues cold, even on a budget cutoff.
+    const log = replay(subsequence(trace, candidate.positions), a, b);
+    const excess = log.large.loads.length - log.small.loads.length;
+    if (excess <= 0 || candidate.positions.length < candidate.floor) {
+      throw new Error('证据复核失败，已停止输出。');
+    }
+    result.evidence = { ...candidate, log, explanation: explain(log), delta: excess };
+  }
+  return result;
 }

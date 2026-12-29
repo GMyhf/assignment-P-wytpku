@@ -17,3 +17,7 @@ node --test tests/*.test.mjs
 ### 为什么已经最短
 
 [长度下界与达到下界的构造](docs/bound.md)解释了 3→4 为什么至少要 12 次访问，也讨论了 4→6 等非相邻容量对。若有 C++17 编译器、Make 和 diff，可以运行 `make bounds`。它用独立的图搜索重新计算小容量答案，并逐行对比已保存的结果。
+
+### 从原记录取出证据
+
+`node cli.mjs examples/trap.txt --steps` 会在同一容量对上重新从空队列运行删减后的子序列，原下标从 1 开始。缩减器尝试成块保留、成块删除和逐项删除，思路参考 [Zeller 与 Hildebrandt 的 ddmin](https://www.cs.purdue.edu/homes/xyzhang/spring07/Papers/delta-debugging.pdf#page=5)。`--limit 0` 可观察停止试删后的验证状态。

@@ -11,6 +11,15 @@ export class Fifo {
     this.misses = 0;
   }
 
+  reset() {
+    // Only residents can still have a membership bit. No O(universe) clear
+    // between the many small, independent replay trials in the reducer.
+    for (let i = 0; i < this.size; ++i) this.present[this.ring[i]] = 0;
+    this.head = 0;
+    this.size = 0;
+    this.misses = 0;
+  }
+
   access(id) {
     if (this.present[id]) return HIT; // FIFO hits never move a page.
     ++this.misses;
