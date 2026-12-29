@@ -1,4 +1,4 @@
-// Paired experiment. See protocol.md for the fixed grid and acceptance rule.
+// Paired experiments. See protocol.md and protocol-compare.md.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -6,13 +6,20 @@ import { createInterface } from 'node:readline';
 import { openSync, closeSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { analyze } from '../src/analyze.mjs';
+import { compareGoals } from '../src/compare-goals.mjs';
+import { compareColumns, compareRow } from './compare-row.mjs';
 import { reduce } from '../src/reduce.mjs';
 import { difference, sourceEvent } from '../tests/reference.mjs';
 
-const sample = process.argv[2] === '--sample';
-if (process.argv.length !== (sample ? 3 : 2)) throw new Error('usage: node experiments/workloads.mjs [--sample]');
-const out = sample ? 'build/workload-sample' : 'build/workload';
+const flags = process.argv.slice(2);
+const sample = flags.includes('--sample');
+const confirm = flags.includes('--confirm');
+if (flags.length !== Number(sample)+Number(confirm)) {
+  throw new Error('usage: node experiments/workloads.mjs [--confirm] [--sample]');
+}
+const maximum = confirm ? 48 : 32;
+const total = confirm ? 12568 : 12284;
+const out = (confirm ? 'build/confirm' : 'build/workload') + (sample ? '-sample' : '');
 const binary = fileURLToPath(new URL('../build/workloads',import.meta.url));
 mkdirSync(out,{recursive:true});
 const files = [];
@@ -30,7 +37,8 @@ function table(name, header) {
   return append;
 }
 
-const curve = (name) => Array.from({length:32},(_,i) => name+(i+1));
+const curve = (name) => Array.from({length:maximum},(_,i) => name+(i+1));
+const logComparison = table('comparison',compareColumns);
 const logCase = table('cases',[
   'id','kind','n','param','page','seed','length','unique','pairCount','pairs',
   ...curve('fifo'),...curve('lru'),
@@ -109,8 +117,13 @@ function measure(pages,representative,id,r,event) {
     }
     return [positions.length,status,stats.checked,stats.references];
   }
-  const single = observe(reduce(r.original,{method:'single'},goal));
-  const blocks = observe(reduce(r.original,{method:'blocks'},goal));
+  const baselines = {
+    single: reduce(r.original,{method:'single'},goal),
+    blocks: reduce(r.original,{method:'blocks'},goal),
+    guided: e.greedy,
+  };
+  const single = observe(baselines.single);
+  const blocks = observe(baselines.blocks);
   const guided = observe(e.greedy,e.stats);
   const actual = inspect(pages,a,b,goal,e.positions);
   assert.deepEqual(actual,e.event);
@@ -125,6 +138,7 @@ function measure(pages,representative,id,r,event) {
     q.lower,e.floor,q.stop,q.states+q.bindings,q.direct,q.anchorOps,
     actual.page,actual.smallLoad,actual.largeLoad,actual.eviction,actual.revisit,
     Array.from(e.positions,p => p+1).join(' ')]);
+  return baselines;
 }
 
 const ids = new Set(), patterns = new Map();
@@ -136,13 +150,14 @@ function processRow(line) {
   ids.add(id);
   const pages = text.split(' ').map(Number);
   references += pages.length;
-  const fifo = counts.slice(0,32).map(Number), lru = counts.slice(32).map(Number);
+  const fifo = counts.slice(0,maximum).map(Number), lru = counts.slice(maximum).map(Number);
   const expected = [];
-  for (let b = 2; b <= 32; ++b) for (let a = 1; a < b; ++a) {
+  for (let b = 2; b <= maximum; ++b) for (let a = 1; a < b; ++a) {
     if (fifo[b-1] > fifo[a-1]) expected.push({a,b,delta:fifo[b-1]-fifo[a-1]});
   }
   expected.sort((l,r) => r.delta-l.delta || (l.b-l.a)-(r.b-r.a) || l.a-r.a);
-  const free = analyze(text,{maximum:32});
+  const compared = compareGoals(text,{maximum});
+  const {free,fixed} = compared;
   assert.deepEqual(free.fifo,fifo);
   assert.deepEqual(free.lru.misses,lru);
   assert.deepEqual(free.pairs,expected);
@@ -158,11 +173,14 @@ function processRow(line) {
   if (!patterns.has(key)) patterns.set(key,id);
   const {a,b,delta} = expected[0];
   const event = sourceEvent(pages,a,b);
-  const fixed = analyze(text,{maximum:32,keepCrossing:true});
+  const baselines = {};
   for (const r of [free,fixed]) {
     assert.deepEqual([r.a,r.b,r.delta],[a,b,delta]);
-    measure(pages,patterns.get(key),id,r,event);
+    assert.deepEqual(r.fifo,fifo);
+    assert.deepEqual(r.lru.misses,lru);
+    baselines[r.goal] = measure(pages,patterns.get(key),id,r,event);
   }
+  logComparison(compareRow(id,pages,key,event,compared,baselines));
   // These inequalities hold even when one or both goals remain open.
   assert.ok(free.evidence.floor <= fixed.evidence.positions.length);
   if (isDeepStrictEqual(free.evidence.event,event) &&
@@ -171,7 +189,8 @@ function processRow(line) {
   }
 }
 
-const child = spawn(binary,[sample ? '--sample' : '--stream'],{stdio:['ignore','pipe','inherit']});
+const mode = (confirm ? '--confirm-' : '--') + (sample ? 'sample' : 'stream');
+const child = spawn(binary,[mode],{stdio:['ignore','pipe','inherit']});
 const done = new Promise((resolve,reject) => {
   child.on('error',reject);
   child.on('close',resolve);
@@ -182,12 +201,13 @@ try {
     try { processRow(line); }
     catch (error) {
       console.error('failed input',line.split(',',1)[0]);
+      writeFileSync(join(out,'failure.txt'),line+'\n');
       throw error;
     }
     if (ids.size % 500 === 0) console.log('checked',ids.size,'positive',positive);
   }
   assert.equal(await done,0);
-  assert.equal(ids.size,sample ? Math.ceil(12284/157) : 12284);
+  assert.equal(ids.size,sample ? Math.ceil(total/157) : total);
   completed = true;
 } finally {
   for (const {fd} of files) closeSync(fd);
