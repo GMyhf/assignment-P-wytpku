@@ -1,3 +1,4 @@
+import { lruProfile } from './lru.mjs';
 import { minimumLength } from './bounds.mjs';
 import { explain } from './explain.mjs';
 import { parseTrace, validateRange, subsequence } from './input.mjs';
@@ -19,7 +20,7 @@ export function analyze(text, options = {}) {
   const delta = fifo[b - 1] - fifo[a - 1];
   const original = replay(trace, a, b);
   const result = {
-    maximum, fifo, pairs, a, b, delta, original,
+    maximum, fifo, lru: lruProfile(trace, maximum), pairs, a, b, delta, original,
     explanation: explain(original), bound: minimumLength(a, b), evidence: null,
   };
   const greedy = reduce(original, options);
@@ -32,7 +33,10 @@ export function analyze(text, options = {}) {
     if (excess <= 0 || candidate.positions.length < candidate.floor) {
       throw new Error('证据复核失败，已停止输出。');
     }
-    result.evidence = { ...candidate, log, explanation: explain(log), delta: excess };
+    result.evidence = {
+      ...candidate, log, explanation: explain(log), delta: excess,
+      lru: lruProfile(log.trace, maximum),
+    };
   }
   return result;
 }

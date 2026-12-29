@@ -29,7 +29,7 @@ export function summary(result) {
   return {
     length: original.trace.ids.length,
     unique: original.trace.labels.length,
-    maximum, fifo, pairs, a, b, delta,
+    maximum, fifo, lru: result.lru.misses, pairs, a, b, delta,
     bound: result.bound, explanation: result.explanation,
     firstSplit: original.firstSplit,
     firstGain: original.firstGain,
@@ -44,6 +44,7 @@ export function summary(result) {
       small: evidence.log.small.loads.length,
       large: evidence.log.large.loads.length,
       delta: evidence.delta,
+      lru: evidence.lru.misses,
       explanation: evidence.explanation,
     } : null,
   };
@@ -60,6 +61,7 @@ export function* formatResult(result, steps = false) {
   const { length, unique, maximum, fifo, pairs, a, b, delta, firstSplit, firstGain, firstCross } = data;
   yield `原记录 ${length} 次访问，${unique} 个不同页。冷启动，全相联，等长页。`;
   yield `FIFO 缺页（容量 1…${maximum}） ${fifo.join(' ')}`;
+  yield `LRU  缺页（同一容量范围） ${data.lru.join(' ')}`;
   const matches = pairs.map((p) => `${p.a}→${p.b}(+${p.delta})`);
   yield matches.length ? '扩容异常 ' + matches.join('、') : '扫描范围内无总缺页数上升的容量对。';
   yield `选定 ${a}→${b} 框，缺页 ${fifo[a - 1]}→${fifo[b - 1]}，Δ（大容量缺页 − 小容量缺页）= ${signed(delta)}。`;
