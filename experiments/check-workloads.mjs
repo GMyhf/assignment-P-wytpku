@@ -1,24 +1,19 @@
-// A second implementation of the read/write order in both protocols.
+// A second implementation of the read/write order in all three grids.
 // Reconstruct the sampled inputs and boundary cases, including odd tails.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { faults } from '../tests/reference.mjs';
 import { visits } from './visit-order.mjs';
+import { workloadOptions } from './workload-options.mjs';
 
 const binary = fileURLToPath(new URL('../build/workloads',import.meta.url));
 const execute = arg => execFileSync(binary,[arg],{encoding:'utf8',maxBuffer:16*1024*1024}).trim();
 
-const confirm = process.argv[2] === '--confirm';
-assert.equal(process.argv.length,confirm ? 3 : 2);
-const maximum = confirm ? 48 : 32;
-const prefix = confirm ? '--confirm-' : '--';
+const { maximum, prefix, total, expected } = workloadOptions(false);
 const grid = execute(prefix+'list').split('\n');
-assert.equal(grid.length,confirm ? 12568 : 12284);
+assert.equal(grid.length,total);
 assert.equal(new Set(grid.map(s => s.split(',')[0])).size,grid.length);
-const expected = confirm
-  ? {row:4960,tile:4960,inplace:240,heap:1920,merge:200,uniform:128,hot:128,cycle:32}
-  : {row:4500,tile:4500,inplace:900,heap:1584,merge:324,uniform:224,hot:224,cycle:28};
 for (const [kind,count] of Object.entries(expected)) {
   const group = grid.filter(s => s.split(',')[1]===kind);
   assert.equal(group.length,count);

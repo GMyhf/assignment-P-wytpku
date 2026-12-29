@@ -27,20 +27,34 @@ def closed(row):
     return row["length"] == row["floor"]
 
 
-def grid(confirm):
+SIZES = {"workload":(32,12284), "confirm":(48,12568), "third":(64,3940)}
+
+
+def grid(group):
     """Reconstruct the predeclared grid separately from the C++ generator."""
-    seeds = (10709,10937,11273,11717) if confirm else (1009,1543,2203,3001)
-    matrices = (range(72,91,2), range(8,39), [*range(4,18),19,21]) if confirm else (
-        range(51,70,2), range(4,29), range(3,21))
-    inplace = (range(129,149), range(9,32,2)) if confirm else (
-        range(25,115), [17,18,19,20,21,22,23,25,27,29])
-    heap = (range(2,6), [41,73,109,151,197,241,293,349,409,461],
-            [*range(2,11),12,14,16]) if confirm else (
-        range(2,5), [29,47,67,89,113,149,191,229,283,347,419], [*range(2,10),11,13,16,19])
-    merge = ([101,193,389,769,1153], [4,7,8,9,11,13,15,17,19,23]) if confirm else (
-        [55,91,138,211,305,447,659,923,1237], [3,5,7,8,12,13,16,21,24])
-    control = ([129,541,2053,6151], [7,11,17,23,31,41,53,71]) if confirm else (
-        [64,257,1024,4096], [5,8,12,20,33,48,80])
+    if group == "workload":
+        seeds = (1009,1543,2203,3001)
+        matrices = range(51,70,2), range(4,29), range(3,21)
+        inplace = range(25,115), [17,18,19,20,21,22,23,25,27,29]
+        heap = range(2,5), [29,47,67,89,113,149,191,229,283,347,419], [*range(2,10),11,13,16,19]
+        merge = [55,91,138,211,305,447,659,923,1237], [3,5,7,8,12,13,16,21,24]
+        control = [64,257,1024,4096], [5,8,12,20,33,48,80]
+    elif group == "confirm":
+        seeds = (10709,10937,11273,11717)
+        matrices = range(72,91,2), range(8,39), [*range(4,18),19,21]
+        inplace = range(129,149), range(9,32,2)
+        heap = range(2,6), [41,73,109,151,197,241,293,349,409,461], [*range(2,11),12,14,16]
+        merge = [101,193,389,769,1153], [4,7,8,9,11,13,15,17,19,23]
+        control = [129,541,2053,6151], [7,11,17,23,31,41,53,71]
+    elif group == "third":
+        seeds = (13003,13613,14033,15331)
+        matrices = range(93,122,4), range(17,51,3), range(5,24,2)
+        inplace = range(149,166,2), range(9,32,2)
+        heap = range(2,7), [181,251,337,431,509,613,733,839], [3,4,6,8,11,13,16,18,21,24]
+        merge = [173,337,673,1301], [5,8,11,14,17,20]
+        control = [333,1111,4449,8881], [9,15,27,35,49,73]
+    else:
+        raise ValueError("unknown grid")
     for kind, n, m, p in product(("row","tile"), *matrices):
         yield kind,n,m,p,0
     for n,p in product(*inplace):
@@ -49,16 +63,16 @@ def grid(confirm):
         yield "heap",n,d,p,s
     for n,p,s in product(*merge,seeds):
         yield "merge",n,0,p,s
-    draws = seeds if confirm else seeds + (4003,5003,6007,7001)
+    draws = seeds + (4003,5003,6007,7001) if group == "workload" else seeds
     for kind,n,w,s in product(("uniform","hot"), *control, draws):
         yield kind,n,w,0,s
     for n,w in product(*control):
         yield "cycle",n,w,0,0
 
 
-def inspect(root, confirm=False):
+def inspect(root, group="workload"):
     cases, pairs = {}, {}
-    maximum = 48 if confirm else 32
+    maximum, total = SIZES[group]
     for r in load(root, "cases"):
         key = r["id"]
         require(key not in cases and 1 <= r["unique"] <= r["length"] <= 100000, key)
@@ -75,8 +89,8 @@ def inspect(root, confirm=False):
         require(r["pairs"] == "|".join(f"{a}-{b}+{d}" for a,b,d in choices), key)
         if choices:
             pairs[key] = choices[0]
-    expected = list(grid(confirm))
-    require(len(cases) == len(expected) == (12568 if confirm else 12284), "incomplete grid")
+    expected = list(grid(group))
+    require(len(cases) == len(expected) == total, "incomplete grid")
     for row, params in zip(cases.values(),expected):
         key = "-".join(str(p) for p in params if p)
         require(row["id"] == key, f"missing or out-of-order ID {key}")

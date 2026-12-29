@@ -127,8 +127,8 @@ def verify_sources(case, f, g, r):
     check_costs(f, g, r, key)
 
 
-def audited(root, confirm, check_pages=False):
-    cases, both = inspect(root,confirm)
+def audited(root, group, check_pages=False):
+    cases, both = inspect(root,group)
     rows = list(load(root,"comparison"))
     require(len(rows) == len(both), "missing comparisons")
     representatives = {}

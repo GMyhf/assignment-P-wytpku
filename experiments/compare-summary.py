@@ -136,5 +136,5 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=Path(__file__).parent/"results")
     args = parser.parse_args()
     previous = args.root/"workload"
-    path = args.root/"confirm" if args.confirm else previous
-    summarize(*audited(path,args.confirm,args.replay),args.confirm,previous)
+    group = "confirm" if args.confirm else "workload"
+    summarize(*audited(args.root/group,group,args.replay),args.confirm,previous)

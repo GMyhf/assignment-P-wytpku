@@ -1,4 +1,4 @@
-// Paired experiments. See protocol.md and protocol-compare.md.
+// Paired experiments. See the three protocol files.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -9,18 +9,12 @@ import assert from 'node:assert/strict';
 import { compareGoals, compareEvidence } from '../src/compare-goals.mjs';
 import { compareColumns, compareRow } from './compare-row.mjs';
 import { refineColumns, refineRow } from './refine-row.mjs';
+import { workloadOptions } from './workload-options.mjs';
 import { reduce } from '../src/reduce.mjs';
 import { difference, sourceEvent } from '../tests/reference.mjs';
 
-const flags = process.argv.slice(2);
-const sample = flags.includes('--sample');
-const confirm = flags.includes('--confirm');
-if (flags.length !== Number(sample)+Number(confirm)) {
-  throw new Error('usage: node experiments/workloads.mjs [--confirm] [--sample]');
-}
-const maximum = confirm ? 48 : 32;
-const total = confirm ? 12568 : 12284;
-const out = (confirm ? 'build/confirm' : 'build/workload') + (sample ? '-sample' : '');
+const { maximum, total, group, prefix, sample } = workloadOptions(true);
+const out = 'build/' + group + (sample ? '-sample' : '');
 const binary = fileURLToPath(new URL('../build/workloads',import.meta.url));
 mkdirSync(out,{recursive:true});
 const files = [];
@@ -194,7 +188,7 @@ function processRow(line) {
   }
 }
 
-const mode = (confirm ? '--confirm-' : '--') + (sample ? 'sample' : 'stream');
+const mode = prefix + (sample ? 'sample' : 'stream');
 const child = spawn(binary,[mode],{stdio:['ignore','pipe','inherit']});
 const done = new Promise((resolve,reject) => {
   child.on('error',reject);

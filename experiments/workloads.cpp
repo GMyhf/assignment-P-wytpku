@@ -1,5 +1,5 @@
 // Logical array references from actual transposes and sorts, plus controls.
-// See protocol.md and protocol-compare.md. Initialization and checking are untraced.
+// See the three protocol files. Initialization and checking are untraced.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -75,6 +75,32 @@ std::vector<Spec> confirmation() {
                 else for (auto seed : seeds) jobs.push_back({kind,n,w,0,seed});
             }
     if (jobs.size() != 12568) throw std::logic_error("confirmation grid size");
+    return jobs;
+}
+
+std::vector<Spec> third_grid() {
+    std::vector<Spec> jobs;
+    const std::array<std::uint32_t,4> seeds{13003,13613,14033,15331};
+    for (const auto* kind : {"row","tile"})
+        for (int n = 93; n <= 121; n += 4)
+            for (int m = 17; m <= 50; m += 3)
+                for (int p = 5; p <= 23; p += 2) jobs.push_back({kind,n,m,p});
+    for (int n = 149; n <= 165; n += 2)
+        for (int p = 9; p <= 31; p += 2) jobs.push_back({"inplace",n,0,p});
+    for (int d : {2,3,4,5,6})
+        for (int n : {181,251,337,431,509,613,733,839})
+            for (int p : {3,4,6,8,11,13,16,18,21,24})
+                for (auto seed : seeds) jobs.push_back({"heap",n,d,p,seed});
+    for (int n : {173,337,673,1301})
+        for (int p : {5,8,11,14,17,20})
+            for (auto seed : seeds) jobs.push_back({"merge",n,0,p,seed});
+    for (const auto* kind : {"uniform","hot","cycle"})
+        for (int n : {333,1111,4449,8881})
+            for (int w : {9,15,27,35,49,73}) {
+                if (std::string(kind) == "cycle") jobs.push_back({kind,n,w,0});
+                else for (auto seed : seeds) jobs.push_back({kind,n,w,0,seed});
+            }
+    if (jobs.size() != 3940) throw std::logic_error("third grid size");
     return jobs;
 }
 
@@ -261,26 +287,37 @@ int main(int argc, char** argv) {
     std::ios::sync_with_stdio(false);
     try {
         if (argc != 2) throw std::invalid_argument(
-            "usage: workloads --[confirm-]list | --[confirm-]stream | --[confirm-]sample | ID");
-        std::string mode = argv[1];
-        const bool second = mode.rfind("--confirm-",0) == 0;
-        if (second) mode.erase(2,8);
-        if (mode != "--list" && mode != "--stream" && mode != "--sample") {
-            if (!second) {
-                for (const auto& s : experiments()) if (mode == s.id()) { print(s,0); return 0; }
-                for (const auto& s : confirmation()) if (mode == s.id()) { print(s,0); return 0; }
+            "usage: workloads --[confirm-|third-]{list|stream|sample} or an ID");
+        const std::string mode = argv[1];
+        struct Grid {
+            std::string prefix;
+            int maximum;
+            std::vector<Spec> (*jobs)();
+        };
+        const Grid grids[] = {{"--",32,experiments},{"--confirm-",48,confirmation},{"--third-",64,third_grid}};
+        for (const auto& grid : grids) {
+            const bool list = mode == grid.prefix+"list";
+            const bool stream = mode == grid.prefix+"stream";
+            const bool sample = mode == grid.prefix+"sample";
+            if (!(list || stream || sample)) {
+                if (mode.rfind("--",0) == 0) continue;
+                for (const auto& s : grid.jobs()) {
+                    if (mode == s.id()) { print(s,0); return 0; }
+                }
+                continue;
             }
-            throw std::invalid_argument("unknown ID, see workloads --list or --confirm-list");
+            int index = 0;
+            for (const auto& s : grid.jobs()) {
+                if (list) {
+                    describe(s);
+                    std::cout << '\n';
+                } else if (stream || index % 157 == 0) print(s,grid.maximum);
+                ++index;
+            }
+            if (!std::cout) throw std::runtime_error("output failed");
+            return 0;
         }
-        int emitted = 0;
-        for (const auto& s : (second ? confirmation() : experiments())) {
-            if (mode == "--list") {
-                describe(s);
-                std::cout << '\n';
-            } else if (mode == "--stream" || emitted % 157 == 0) print(s,second ? 48 : 32);
-            ++emitted;
-        }
-        if (!std::cout) throw std::runtime_error("output failed");
+        throw std::invalid_argument("unknown ID, see workloads --list, --confirm-list or --third-list");
     } catch (const std::exception& error) {
         std::cerr << "workloads: " << error.what() << '\n';
         return 1;
