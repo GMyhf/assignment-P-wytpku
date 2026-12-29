@@ -63,7 +63,9 @@ class CertificateChecks(unittest.TestCase):
         d = report("restore", "--search", 0)
         e = d["evidence"]
         # A locally irreducible answer is relabeled as a completed proof.
-        e["floor"], e["status"], e["search"]["stop"] = 15, "exact", "closed"
+        e["floor"], e["status"] = 15, "exact"
+        e["search"].update(stop="closed", limit=250000, indexed=16, regions=1,
+                           states=12233, plans=68, bindings=6341)
         with self.assertRaisesRegex(ValueError, "穷举真值"):
             verify(d)
 
@@ -109,6 +111,43 @@ class CertificateChecks(unittest.TestCase):
             d["evidence"]["search"]["lower"] -= 1
             with self.assertRaisesRegex(ValueError, "搜索区间"):
                 verify(d)
+
+    def test_positional_bound_and_revisit_accounting(self):
+        # A late small reload at step 17. Only four other names between
+        # loads and the evicting page is fresh, so L+3 is impossible.
+        text = "0 1 2 3 4 5 0 1 2 6 7 0 1 2 11 12 0 6 13 0"
+        cmd = ["node", "cli.mjs", "-", "--json", "--pair", "5", "6", "--keep-crossing"]
+        d = json.loads(subprocess.check_output(cmd, input=text, text=True))
+        self.assertEqual(d["evidence"]["search"]["lower"], 20)
+        notes, proved = verify(d)
+        self.assertTrue(proved)
+        self.assertIn("最短 20 项，最短解 1 个", " ".join(notes))
+        d["evidence"]["search"]["lower"] = 19
+        with self.assertRaisesRegex(ValueError, "搜索区间"):
+            verify(d)
+
+        d = report("matrix", "--max", 24, "--keep-crossing")
+        search = d["evidence"]["search"]
+        self.assertEqual(search["anchors"], 1)
+        for patch in ({"anchors": 0}, {"anchors": 2}, {"anchorOps": 0},
+                      {"anchorOps": search["bindings"] + 1}, {"regions": 0},
+                      {"indexed": 1}, {"bindings": 0}, {"limit": 2}):
+            with self.subTest(patch=patch):
+                x = copy.deepcopy(d)
+                x["evidence"]["search"].update(patch)
+                with self.assertRaises(ValueError):
+                    verify(x)
+
+    def test_contradictory_statistics(self):
+        d = report("restore")
+        for patch in ({"anchors": 1, "anchorOps": 1}, {"anchorOps": 1},
+                      {"indexed": 0}, {"regions": 0}, {"plans": 0},
+                      {"plans": 0, "states": 0, "bindings": 0}):
+            with self.subTest(patch=patch):
+                x = copy.deepcopy(d)
+                x["evidence"]["search"].update(patch)
+                with self.assertRaises(ValueError):
+                    verify(x)
 
 
 if __name__ == "__main__":

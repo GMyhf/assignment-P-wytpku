@@ -1,4 +1,5 @@
 import { lowerBound } from './scope.mjs';
+import { tryReload } from './reload.mjs';
 
 // Construct a length-L witness around an actual large-cache eviction.
 // This is a sufficient test only. Failure never excludes a length.
@@ -127,12 +128,14 @@ function build(ids, lists, a, b, load, eviction, end, pay) {
 // Use at most a quarter of the joint budget. In free mode, try original
 // large-only faults in chronological order and cap effort per revisit.
 // With a fixed target only the specified load/eviction/revisit is allowed.
-export function tryRevisits(log, target, meter) {
+export function tryRevisits(log, target, meter, lower = null) {
   const { ids, labels } = log.trace;
   const { large, small } = log;
   const a = small.capacity, b = large.capacity;
   const cap = Math.floor(meter.limit / 4);
-  if (!cap || (target && target.largeLoad !== target.smallLoad)) return null;
+  const reload = target && target.smallLoad > target.largeLoad;
+  if (!cap || (target && target.largeLoad > target.smallLoad)) return null;
+  if (reload && (b !== a+1 || lower === null)) return null;
   const lists = new Array(labels.length);
   const n = target ? target.revisit : ids.length;
   for (let i = 0; i < n; ++i) (lists[ids[i]] ??= []).push(i);
@@ -142,6 +145,7 @@ export function tryRevisits(log, target, meter) {
     const pay = () => meter.bindings < stop && meter.tick('bindings');
     if (!pay()) return null;
     ++meter.anchors;
+    if (reload) return tryReload(ids,lists,b,target,lower,pay);
     return build(ids,lists,a,b,load,eviction,revisit,pay);
   }
   if (target) return attempt(target.largeLoad-1,target.eviction-1,target.revisit-1);

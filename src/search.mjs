@@ -32,7 +32,7 @@ export function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
-  const lower = minimumForEvent(a,b,target);
+  const lower = minimumForEvent(a,b,target,log.trace.ids);
   if (lower > upper) throw new Error('装入次序与长度下界冲突。');
   const index = upper > lower && meter.limit
     ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
@@ -40,7 +40,7 @@ export function improve(log, candidate, meter, target = null) {
   // Only spend the extra indexing cost where a long search region
   // remains after compaction. A long run of hits alone does not qualify.
   const long = index?.ranges.some(({start,end}) => end-start >= 2*lower);
-  const anchored = long && lower === candidate.floor ? tryRevisits(log,target,meter) : null;
+  const anchored = long ? tryRevisits(log,target,meter,lower) : null;
   const anchorOps = meter.bindings;
   if (anchored) meter.stopped = 'found';
   let positions = anchored ?? candidate.positions;

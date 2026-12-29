@@ -190,6 +190,55 @@ def greedy_checks(e, pages, a, b, lower, target):
     return kept, kind, checked
 
 
+def possible_late_equality(pages, a, target):
+    """Test both necessary alternatives using one-based source steps."""
+    b, s = target["largeLoad"], target["smallLoad"]
+    e, t = target["eviction"], target["revisit"]
+    x, y = target["page"], pages[e-1]
+    if len(set(pages[b:s-1]) - {x}) >= a and len(set(pages[e:t-1]) - {x,y}) >= 2:
+        return True
+    # For the second pattern work backward from the last available y.
+    last = max((i for i in range(b-1) if pages[i] == y), default=0)
+    visits = [i for i in range(last) if pages[i] == x]
+    return bool(visits and visits[-1] - visits[0] > a)
+
+
+def search_checks(search, count, a, b, large, target, initial, upper, floor, length):
+    """Check necessary accounting identities, without repeating the search."""
+    same("搜索区间", [search["lower"], search["upper"]], [initial, upper])
+    require(length <= upper, "证据比初始上界更长")
+    budget = integer(search["limit"], 0, 2_000_000, "搜索预算")
+    states = integer(search["states"], 0, budget, "展开次数")
+    bindings = integer(search["bindings"], 0, budget - states, "匹配次数")
+    anchors = integer(search["anchors"], 0, min(budget // 4, large), "重访尝试次数")
+    rebuild = integer(search["anchorOps"], anchors, min(bindings, budget // 4), "重访重建操作数")
+    plans = integer(search["plans"], 0, states, "完整动作序列数")
+    indexed = integer(search["indexed"], 0, count, "保留检索长度")
+    regions = integer(search["regions"], 0, indexed, "区段数")
+    if upper == initial or not budget:
+        require(not (indexed or regions or bindings or states), "未启用搜索却有搜索记录")
+    else:
+        require(1 <= regions and regions * initial <= indexed, "检索区段与总长度不符")
+        if target:
+            same("保留原事件的检索范围", [regions, indexed], [1, target["revisit"]])
+    require(bool(anchors) == bool(rebuild), "重访次数与重建操作数不符")
+    if anchors:
+        require(indexed >= 2 * initial, "重访尝试的检索区段过短")
+        if target:
+            permitted = (target["smallLoad"] == target["largeLoad"] or
+                         (target["smallLoad"] > target["largeLoad"] and b == a + 1))
+            require(anchors == 1 and permitted, "固定事件重访错误")
+    require(floor - initial <= states, "排除的长度多于展开次数")
+    require(plans or bindings == rebuild, "无完整动作序列却有额外匹配次数")
+    if length < upper:
+        if not states:
+            require(anchors and length == initial, "搜索未提供达到下界的重建结果")
+        else:
+            require(plans and bindings > rebuild, "搜索未提供可行的匹配记录")
+    if search["stop"] == "budget":
+        require(states + bindings == budget, "搜索预算未耗尽")
+
+
 def verify(report, original=None):
     """Return printable audit details and whether an optimum was verified."""
     same("格式版本", report["schema"], "cachescope/1")
@@ -240,29 +289,18 @@ def verify(report, original=None):
     length = len(kept)
     initial = lower
     if target and target["smallLoad"] > target["largeLoad"]:
-        initial += 3
+        initial += 3 + int(not possible_late_equality(pages, a, target))
     elif target and target["smallLoad"] < target["largeLoad"]:
         initial += max(4, 2*b + 3 + (b-a+1) + 2 - lower)
     floor = integer(e["floor"], initial, length, "当前下界")
     search = e["search"]
-    same("搜索区间", [search["lower"], search["upper"]], [initial, len(greedy)])
-    require(length <= len(greedy), "证据比初始上界更长")
-    budget = integer(search["limit"], 0, 2_000_000, "搜索预算")
-    states = integer(search["states"], 0, budget, "展开次数")
-    bindings = integer(search["bindings"], 0, budget - states, "匹配次数")
-    anchors = integer(search["anchors"], 0, min(budget // 4, large), "重访尝试次数")
-    integer(search["anchorOps"], anchors, min(bindings, budget // 4), "重访重建操作数")
-    if target:
-        require(anchors <= int(target["smallLoad"] == target["largeLoad"]), "固定事件重访错误")
-    integer(search["plans"], 0, states, "完整动作序列数")
-    indexed = integer(search["indexed"], 0, len(pages), "保留检索长度")
-    integer(search["regions"], 0, indexed, "区段数")
+    search_checks(search, len(pages), a, b, large, target, initial, len(greedy), floor, length)
+    if length == len(greedy):
+        same("同长时保留贪心位置", e["positions"], e["greedy"]["positions"])
     if floor < length:
-        same("截断时保留贪心位置", e["positions"], e["greedy"]["positions"])
+        require(length == len(greedy), "截断时应保留贪心结果")
         require(search["stop"] in ("budget", "depth"), "截断原因错误")
-        if search["stop"] == "budget":
-            require(states + bindings == budget, "搜索预算未耗尽")
-        else:
+        if search["stop"] == "depth":
             require(floor > max(32, lower), "搜索未达到一般深度限制")
         expected = kind
     else:
