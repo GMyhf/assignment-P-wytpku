@@ -1,0 +1,180 @@
+/* Compact laptop heights retain the explanation and both queues. */
+@media (min-width: 961px) and (max-height: 930px) {
+  .top-row { min-height: 62px; }
+  .layout { padding-top: 18px; gap: 18px; }
+  aside, #output { gap: 15px; }
+  .card { padding: 17px 22px; }
+  aside .card { padding: 16px 18px; }
+  .head-meta { margin-bottom: 6px; }
+  #stages { margin-top: 12px; }
+  .stage { padding: 10px 13px; }
+  .evidence-note { margin-top: 10px; }
+  .play-top { margin-bottom: 10px; }
+  .controls { margin-top: 8px; }
+  .checkpoints { padding-top: 8px; }
+  .queues { padding-top: 12px; margin-top: 12px; }
+  .queue-head { margin-top: 10px; }
+  .insight { padding: 10px 13px; margin-top: 9px; }
+  #lru-panel { margin-top: 10px; }
+  .bottom { padding-top: 12px; padding-bottom: 14px; }
+}
+@media (min-width: 961px) and (max-height: 830px) {
+  .top-row { min-height: 55px; }
+  .layout { padding-top: 13px; }
+  aside, #output { gap: 12px; }
+  .card { padding: 14px 20px; }
+  aside .card { padding: 14px 16px; }
+  .section-title { margin-bottom: 10px; }
+  .head-meta { margin-bottom: 4px; }
+  #stages { margin-top: 9px; }
+  .stage { padding: 8px 12px; }
+  .stage-data strong { font-size: 21px; }
+  .evidence-note { margin-top: 8px; }
+  .play-top { margin-bottom: 8px; }
+  .column, .axis { grid-template-rows: 18px 32px 18px; }
+  .with-origin .column, .with-origin .axis { grid-template-rows: 18px 32px 18px 16px; }
+  .controls { margin-top: 6px; }
+  .checkpoints { padding-top: 6px; }
+  .queues { padding-top: 9px; margin-top: 9px; }
+  .queue-head { margin-top: 7px; margin-bottom: 3px; }
+  .queue-row { min-height: 48px; }
+  .slot { height: 37px; }
+  .insight { font-size: 13px; margin-top: 7px; padding: 8px 11px; line-height: 1.65; }
+  #lru-panel { margin-top: 7px; }
+  .source textarea { min-height: 64px; height: 67px; padding: 7px 10px; font-size: 15px; }
+  #trace-hint { margin-bottom: 9px; }
+  .actions { margin-top: 12px; }
+  #curve-details { padding-top: 8px; }
+  th, td { padding: 5px; }
+  .legend { margin-bottom: 9px; }
+}
+@media (max-width: 1220px) {
+  .wrap { width: calc(100% - 44px); }
+  .layout { grid-template-columns: 288px minmax(0,1fr); gap: 14px; }
+  .card { padding-left: 17px; padding-right: 17px; }
+  aside .card { padding-left: 15px; padding-right: 15px; }
+  .stage { padding-left: 10px; padding-right: 10px; }
+  #stages { gap: 6px; }
+  .stage-arrow { font-size: 16px; }
+  .stage-description { font-size: 11.5px; }
+  .stage-data strong { font-size: 21px; }
+  .row { gap: 9px; }
+  .action { gap: 6px; }
+  .slot { width: max(47px, calc(var(--digits) * 11px + 15px)); }
+  .queue-row, .queue-head { grid-template-columns: 54px minmax(0,1fr) 114px 70px; gap: 8px; }
+  #play-total { font-size: 12px; }
+  .selection { grid-template-columns: 1fr 1.35fr; }
+  .fields { gap: 8px; }
+  .curves table { font-size: 12px; }
+}
+@media (max-width: 960px) {
+  .wrap { width: min(800px,calc(100% - 36px)); }
+  .top-row { min-height: 60px; }
+  .layout { display: flex; flex-direction: column; align-items: stretch; padding-top: 16px; gap: 14px; }
+  aside { display: contents; }
+  .curves { order: 3; }
+  .card, aside .card { padding: 17px; }
+  #output { gap: 14px; }
+  .section-title { margin-bottom: 10px; }
+  .source { display: grid; column-gap: 18px; grid-template-columns: 1fr 1fr; row-gap: 10px; }
+  .source .section-title, .source #matrix-spec, #budgets, #error { grid-column: 1/-1; margin: 0; }
+  .source #sample { grid-column: 1; height: 40px; }
+  .source #trace { grid-column: 1; margin-top: 0; height: 80px; min-height: 65px; }
+  #trace-hint { grid-column: 1; margin: -5px 0 0; }
+  .source .selection { grid-column: 2; grid-row: 2/4; align-self: start; }
+  .source .actions { grid-column: 2; grid-row: 3; align-self: end; margin: 0; }
+  #manual { grid-column: 2; grid-row: 4; margin: 0; }
+  .source:has(#matrix-spec:not([hidden])) #matrix-spec { grid-row: 3; grid-column: 1; }
+  .source:has(#matrix-spec:not([hidden])) #trace { grid-column: 2; grid-row: 3; margin-top: 32px; }
+  .source:has(#matrix-spec:not([hidden])) #trace-hint { grid-column: 2; grid-row: 3; align-self: start; margin-top: 116px; }
+  .source:has(#matrix-spec:not([hidden])) .actions { grid-row: 3; }
+  #chart { max-width: 380px; margin: 0 auto; }
+  .top-tools { gap: 5px; }
+  .local { display: none; }
+  .bottom { flex-wrap: wrap; gap: 8px; }
+}
+@media (max-width: 660px) {
+  .wrap { width: calc(100% - 24px); }
+  .top-row { min-height: 55px; }
+  .brand { gap: 7px; }
+  .brand strong { font-size: 19px; }
+  .logo { width: 29px; height: 29px; }
+  .brand > span, .top-tools button > span { display: none; }
+  .top-tools button { width: 38px; height: 36px; padding: 0; }
+  .layout, #output { gap: 12px; }
+  .layout { padding-top: 12px; }
+  .card, aside .card { padding: 14px; border-radius: 12px; }
+  .source { display: block; }
+  .source .section-title { margin-bottom: 10px; }
+  .source #sample { height: 37px; }
+  .source #trace, .source:has(#matrix-spec:not([hidden])) #trace { margin-top: 9px; font-size: 15px; height: 65px; padding: 7px 10px; }
+  #trace-hint, .source:has(#matrix-spec:not([hidden])) #trace-hint { margin: 4px 0 9px; }
+  #manual, #error, .source #matrix-spec { margin-top: 10px; }
+  .source .actions { margin-top: 12px; }
+  #matrix-spec .fields { margin-bottom: 8px; }
+  .section-title .link { font-size: 14px; }
+  h1 { font-size: 20px; letter-spacing: -.4px; }
+  h2 { font-size: 16px; }
+  .head-meta { margin-bottom: 8px; }
+  .head-meta .hint { font-size: 11.5px; text-align: right; }
+  .alert-tag, .quiet-tag { font-size: 11.5px; flex-shrink: 0; }
+  .delta-pill { font-size: 13px; padding: 2px 5px; margin-left: 5px; vertical-align: 1px; }
+  #stages { margin-top: 11px; gap: 5px; }
+  .stage-arrow { display: none; }
+  .stage { flex-direction: column; align-items: flex-start; padding: 8px; gap: 3px; }
+  .stage-data strong { font-size: 19px; }
+  .stage-name, .stage-description { font-size: 12px; align-self: flex-start; margin-bottom: 0; }
+  .stage-name { margin-bottom: 3px; }
+  .evidence-note { margin-top: 10px; display: block; }
+  .evidence-note p { font-size: 13px; }
+  #inspect { margin-top: 9px; min-height: 34px; }
+  .play-top { align-items: start; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; }
+  .play-top .inline { flex-wrap: wrap; gap: 6px; }
+  .tag { font-size: 11px; padding: 3px 5px; }
+  #origin-link { min-height: 22px; font-size: 12px; }
+  .controls { flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .controls #scrub { order: 3; flex-basis: 100%; }
+  .transport { gap: 5px; }
+  .transport button { width: 33px; min-height: 34px; }
+  .goto { gap: 4px; }
+  .checkpoints { padding-top: 4px; gap: 5px; }
+  .checkpoints > span { display: none; }
+  .milestone { font-size: 12px; padding: 5px 6px; gap: 3px; }
+  .queues { padding-top: 11px; margin-top: 12px; }
+  .current, .current p { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+  #operation { margin-left: 0; }
+  .queue-head { grid-template-columns: 1fr; margin: 9px 0; }
+  .queue-head > :not(:nth-child(2)) { display: none; }
+  .queue-head span span { display: inline; }
+  .queue-row { grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 8px; }
+  .capacity { font-size: 15px; }
+  .action { justify-content: center; }
+  .faults { font-size: 16px; }
+  .faults::before { content: "累计 "; color: var(--muted); font-size: 12px; font-weight: 450; }
+  .slots { grid-column: 1/-1; grid-row: 2; min-width: 0; margin-bottom: 7px; }
+  .slot { height: 37px; font-size: 16px; min-width: 0; }
+  .insight { padding: 11px 12px; font-size: 13px; margin-top: 3px; }
+  .insight > b { display: block; }
+  .bottom { display: grid; gap: 6px; line-height: 1.5; }
+  .dialog-title { padding: 9px 14px; }
+  .dialog-body { padding: 12px 14px 16px; }
+  .explain-proof { padding: 10px 12px; font-size: 13px; }
+  .explain-proof b { display: block; }
+  .compare-part { padding: 14px 0; }
+  .manual-result { width: 100%; margin-top: 3px; }
+  .presets { gap: 6px; }
+  .presets .outline { font-size: 12px; padding: 0 10px; }
+}
+@media (max-width: 384px) {
+  .card, aside .card { padding: 12px; }
+  .transport { gap: 1px; }
+  .transport button { width: 28px; }
+  .transport button.primary { width: 31px; min-height: 31px; }
+  .goto { font-size: 12px; }
+  .stage { padding: 7px 5px; }
+  .row.head-meta { flex-wrap: wrap; }
+  .row .action { gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}

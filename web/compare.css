@@ -1,0 +1,76 @@
+/* Local instructions and independent audit */
+body:has(dialog[open]) { overflow: hidden; }
+dialog {
+  max-height: min(90vh, 1000px);
+  width: min(94%,900px);
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  box-shadow: 0 20px 90px #0c293b42;
+  overflow: hidden;
+  background: white;
+}
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); }
+.dialog-title { padding: 14px 24px; border-bottom: 1px solid var(--thin); }
+.dialog-title .close { padding: 0; width: 36px; margin-right: -6px; }
+.close .icon { width: 22px; height: 22px; }
+.dialog-body { padding: 20px 24px 24px; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.dialog-body p { font-size: 14px; line-height: 1.75; color: var(--text); }
+#guide { width: min(94%,680px); }
+.reading h3:not(:first-child) { margin-top: 17px; }
+.reading p, .compare-part h3 + p, .proof-extra p, .audit-result p { margin-top: 5px; }
+.reading code { font: 13px var(--mono); color: var(--green); }
+.reading .hint { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--thin); color: var(--muted); font-size: 13px; }
+.explain-proof {
+  background: var(--green-bg);
+  border-radius: 9px;
+  padding: 14px 16px;
+  color: var(--green-deep);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.explain-proof b { display: inline-block; font-size: 17px; margin-right: 12px; }
+.explain-proof p { margin-top: 4px; }
+.compare-part { padding: 20px 0; border-bottom: 1px solid var(--thin); }
+.compare-part > p { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.compare-part .outline, .proof-extra .outline { min-height: 33px; font-size: 13px; }
+.map-scroll { overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
+.map-grid {
+  display: grid;
+  grid-template-columns: 42px repeat(var(--items),minmax(max(35px,calc(var(--digits) * 9px + 12px)),1fr));
+  gap: 4px;
+}
+.map-axis, .map-cell { display: grid; grid-auto-rows: 24px; gap: 1px; font-size: 13px; line-height: 24px; }
+.map-axis { color: var(--muted); font-size: 12px; }
+.map-cell {
+  background: #f7f9fb; border: 1px solid transparent; border-radius: 6px; color: var(--ink);
+  padding: 0; min-width: 0; justify-content: stretch; font-family: var(--mono);
+}
+.map-cell:hover { border-color: #6da69e; }
+.map-cell b { font-size: 15px; }
+.map-cell .kept { color: #365669; }
+.map-cell .gone { color: var(--faint); }
+.map-cell.recovered { background: var(--peach); border-color: #efc2a5; }
+.map-index { font-size: 12px; color: var(--muted); }
+.map-cell .toggle { display: block; border-radius: 5px; color: var(--muted); background: #e8eef0; }
+.map-cell[aria-pressed="true"] .toggle { color: white; background: var(--green); }
+.map-cell:focus-visible, .delete-cell:focus-visible { outline-offset: -2px; }
+.presets { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.manual-result { font-size: 14px; font-weight: 600; margin-left: auto; }
+.deletions { display: grid; grid-template-columns: repeat(auto-fit,minmax(52px,1fr)); gap: 4px; max-height: 195px; overflow-y: auto; }
+.delete-cell { display: grid; gap: 2px; font-size: 14px; background: var(--wash); border-radius: 6px; padding: 5px; }
+.delete-cell small { color: var(--muted); font-weight: 450; font-size: 11px; }
+.delete-cell:hover, .delete-cell[aria-pressed="true"] { border-color: var(--green); background: var(--green-bg); }
+.delete-out { display: block; margin-top: 9px; color: var(--text); font-size: 13px; }
+.audit-result { line-height: 1.6; color: var(--ink); }
+.audit-result:not(:empty) { background: #f5f8fa; border-radius: 8px; padding: 12px 15px; margin-top: 8px; }
+.audit-result .highlight { color: var(--green-deep); font-weight: 550; }
+.proof-extra { padding-top: 14px; }
+.proof-extra summary { font-weight: 550; color: var(--text); font-size: 14px; }
+.proof-extra pre {
+  white-space: pre-wrap; max-height: 130px; overflow: auto; margin: 6px 0 12px; border-radius: 7px;
+  padding: 10px; background: var(--wash); font: 14px/1.7 var(--mono); overflow-wrap: anywhere;
+}

@@ -1,0 +1,176 @@
+import { $, show, put, readInt, number } from './helpers.mjs';
+import { MAX_CHARS, validateRange } from '../src/input.mjs';
+import { DEFAULT_REPLAY_LIMIT, MAX_REPLAY_LIMIT } from '../src/reduce.mjs';
+import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT } from '../src/search.mjs';
+import { matrixText } from '../src/matrix.mjs';
+
+export function connectForm({ onSubmit, onEdit }) {
+  const samples = JSON.parse($('examples').textContent);
+  let generation = 0;
+  let busy = false;
+
+  function markBusy(running) {
+    busy = running;
+    put('run-label', running ? '取消计算' : '分析记录');
+    $('run').classList.toggle('cancel', running);
+    $('workspace').setAttribute('aria-busy', String(running));
+  }
+
+  function invalidate(message = '输入已改变，请重新分析记录。') {
+    ++generation; // Ignore a file that finishes loading after the next edit.
+    markBusy(false);
+    show('error', false);
+    put('trace-size', '');
+    onEdit(message);
+  }
+
+  function fail(message) {
+    invalidate('请修正输入后重新分析。');
+    show('error', true);
+    put('error', message);
+  }
+
+  function options() {
+    const maximum = readInt('maximum');
+    const pair = $('mode').value === 'pair' ? [readInt('small'), readInt('large')] : null;
+    validateRange(maximum, pair);
+    const limit = readInt('limit'), search = readInt('search');
+    if (!(limit >= 0 && limit <= MAX_REPLAY_LIMIT)) {
+      throw new Error(`删减预算应为 0 至 ${MAX_REPLAY_LIMIT} 的整数。`);
+    }
+    if (!(search >= 0 && search <= MAX_SEARCH_LIMIT)) {
+      throw new Error(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
+    }
+    return { maximum, pair, limit, search };
+  }
+
+  function run() {
+    invalidate('正在扫描容量并核验记录…');
+    try {
+      const spec = $('sample').value === 'matrix' ? {
+        n: readInt('dimension'), page: readInt('elements'), order: $('order').value,
+      } : null;
+      if (spec) $('trace').value = matrixText(spec);
+      const settings = options();
+      markBusy(true);
+      onSubmit($('trace').value, settings, spec);
+    } catch (error) {
+      fail(error.message);
+    }
+  }
+
+  function pairMode(pair) {
+    $('mode').value = pair ? 'pair' : 'auto';
+    show('manual', Boolean(pair));
+    if (pair) {
+      $('small').value = pair[0];
+      $('large').value = pair[1];
+    }
+  }
+
+  function compare(a, b) {
+    pairMode([a,b]);
+    run();
+  }
+
+  function resetBudgets() {
+    $('limit').value = DEFAULT_REPLAY_LIMIT;
+    $('search').value = DEFAULT_SEARCH_LIMIT;
+  }
+
+  function configure(name, label = '空格、换行或逗号分隔') {
+    $('sample').value = name;
+    show('matrix-spec', name === 'matrix');
+    put('input-name', label);
+    $('input-name').title = label;
+  }
+
+  function load(name) {
+    configure(name);
+    if (name === 'custom') {
+      invalidate();
+      $('trace').focus();
+      $('trace').select();
+      return;
+    }
+    resetBudgets();
+    pairMode(name === 'budget' ? [48,70] : null);
+    $('maximum').value = name === 'matrix' ? 24 : name === 'budget' ? 70 : 8;
+    if (name === 'matrix') {
+      $('dimension').value = 18;
+      $('elements').value = 8;
+      $('order').value = 'ijk';
+    } else $('trace').value = samples[name];
+    $('trace').scrollTop = 0;
+    run();
+  }
+
+  async function loadFile() {
+    const [file] = $('pick').files;
+    $('pick').value = '';
+    if (!file) return;
+    invalidate('正在读取本地文件…');
+    const token = generation;
+    if (file.size > MAX_CHARS * 4 + 3) {
+      fail(`文件太大，请提供最多 ${MAX_CHARS} 字符的 UTF-8 纯文本。`);
+      return;
+    }
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      if (generation !== token) return;
+      configure('custom', file.name);
+      $('trace').value = text;
+      if ($('mode').value === 'auto' && readInt('maximum') === 8) $('maximum').value = 32;
+      run();
+    } catch {
+      if (generation === token) fail('无法读取，请使用 UTF-8 编码的纯文本页号文件。');
+    }
+  }
+
+  $('import').onclick = () => $('pick').click();
+  $('pick').onchange = loadFile;
+  $('sample').onchange = () => load($('sample').value);
+  $('mode').onchange = () => {
+    show('manual', $('mode').value === 'pair');
+    if ($('mode').value === 'auto') run();
+    else invalidate();
+  };
+  $('trace').oninput = () => {
+    configure('custom');
+    invalidate();
+  };
+  for (const id of ['maximum','small','large','limit','search','dimension','elements']) {
+    $(id).oninput = () => invalidate();
+    $(id).onkeydown = (event) => {
+      if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey) run();
+    };
+  }
+  $('order').onchange = () => {
+    // Keep the comparison pair fixed when changing only the loop order.
+    if (!$('output').hidden) pairMode([readInt('small'), readInt('large')]);
+    run();
+  };
+  $('run').onclick = () => busy ? invalidate('已取消计算。可修改输入后重新分析。') : run();
+  $('options').onclick = () => {
+    const open = $('budgets').hidden;
+    show('budgets', open);
+    $('options').setAttribute('aria-expanded', String(open));
+  };
+  $('defaults').onclick = () => { resetBudgets(); invalidate(); };
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing && (event.metaKey || event.ctrlKey) &&
+        !document.querySelector('dialog[open]')) {
+      event.preventDefault();
+      run();
+    }
+  });
+
+  function complete(r) {
+    markBusy(false);
+    $('small').value = r.a;
+    $('large').value = r.b;
+    put('trace-size', number(r.original.trace.ids.length) + ' 项');
+  }
+
+  return { load, compare, fail, complete };
+}

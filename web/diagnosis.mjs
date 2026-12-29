@@ -1,0 +1,86 @@
+import { inspectSelection } from '../src/analyze.mjs';
+import { signed } from '../src/format.mjs';
+import { $, put, show, node, button, number, kind } from './helpers.mjs';
+
+export function makeViews(r) {
+  const raw = { id: 'raw', title: '原始记录', log: r.original, explanation: r.explanation, lru: r.lru };
+  const e = r.evidence;
+  if (!e) return { raw };
+  const final = { id: 'final', title: '保留证据', ...e };
+  if (e.positions.length === r.original.trace.ids.length) return { raw };
+  if (e.greedy.positions.length === e.positions.length) return { raw, final };
+  const greedy = { id: 'greedy', title: '贪心删减', ...e.greedy,
+    ...inspectSelection(r, e.greedy.positions) };
+  return { raw, greedy, final };
+}
+
+export function recoveredPositions(e) {
+  const initial = new Set(e.greedy.positions);
+  return e.positions.filter((i) => !initial.has(i));
+}
+
+function takeaway(r) {
+  const e = r.evidence;
+  if (!e) {
+    if (r.original.firstCross) return `第 ${r.original.firstCross} 步曾经反超，结束时已恢复。当前容量对不提取证据。`;
+    if (r.bound === null) return '这对容量在当前模型下不会出现扩容异常。可改用 3 框与 4 框。';
+    if (r.pairs.length) return '当前容量对没有总量异常。可在缺页曲线下切换到检出的容量对。';
+    return '扫描范围内没有扩容异常。改换记录，或手动指定两个容量逐步比较。';
+  }
+  if (e.status === 'partial' || e.status === 'single') {
+    const reason = e.search.stop === 'depth' ? '达到深度上限' : '搜索预算用尽';
+    return `${reason}，最短长度仍在 ${e.floor}～${e.positions.length} 项之间。${e.status === 'partial' ? '单删未查完。' : '单删已查完。'}`;
+  }
+  if (e.positions.length === r.original.trace.ids.length) {
+    return e.status === 'bound'
+      ? `已证最短。原记录恰有 ${e.floor} 项，已达到这对容量的理论下界。`
+      : `已证最短。理论下界是 ${r.bound} 项，已在本输入中排除所有短于 ${e.floor} 项的解。`;
+  }
+  const back = recoveredPositions(e);
+  const start = e.greedy.status === 'single' ? `贪心保留的 ${e.search.upper} 项，再删任一项都失败。` : '';
+  if (back.length === 1) return `${start}最短证据重新选回了`;
+  if (back.length > 1) return `${start}最短证据重新用上了被删去的 ${back.length} 项。`;
+  const saved = e.search.upper - e.positions.length;
+  if (saved) return `${start}从原记录重新选取，可比贪心再少 ${saved} 项。`;
+  return e.status === 'bound' ? `贪心已达到理论下界 ${e.floor} 项，无需继续搜索。`
+    : `已排除本记录中的所有更短解。通用下界为 ${r.bound} 项。`;
+}
+
+export function diagnosis(r, views, select) {
+  const { a, b, delta, original, evidence, fifo } = r;
+  put('meta', `原记录 · ${number(original.trace.ids.length)} 次访问 · ${number(original.trace.labels.length)} 种页`);
+  put('outcome', delta > 0 ? 'FIFO 扩容异常' : '当前容量对无异常');
+  $('outcome').className = delta > 0 ? 'alert-tag' : 'quiet-tag';
+  const phrase = delta > 0 ? '增至' : '降至';
+  const heading = $('verdict');
+  heading.replaceChildren(
+    node('b', '', `${a} → ${b} 框`),
+    node('span', '', delta === 0 ? '，两边缺页均为 ' : `，缺页从 ${number(fifo[a-1])} 次${phrase} `),
+    node('b', delta > 0 ? 'positive' : '', number(fifo[b-1]) + ' 次'),
+    node('span', 'delta-pill' + (delta > 0 ? ' up' : ''), 'Δ ' + signed(delta))
+  );
+  const stages = $('stages');
+  const all = Object.values(views);
+  show('stages', all.length > 1);
+  stages.replaceChildren();
+  for (const view of all) {
+    if (view.id !== 'raw') stages.append(node('span', 'stage-arrow', '→'));
+    const stage = button('', 'stage', () => select(view.id));
+    stage.id = 'stage-' + view.id;
+    const left = node('span', 'stage-data');
+    left.append(node('span', 'stage-name', view.title), node('strong', '', number(view.log.trace.ids.length)), ' 项');
+    const right = node('span', 'stage-description');
+    if (view.id === 'final') right.textContent = kind(evidence.status);
+    else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';
+    else right.textContent = '全部访问';
+    stage.append(left, right);
+    stages.append(stage);
+  }
+  put('takeaway', takeaway(r));
+  const back = evidence && recoveredPositions(evidence);
+  if (back?.length === 1) {
+    const at = back[0] + 1;
+    $('takeaway').append(' ', button('原第 ' + at + ' 项', 'inline-step', () => select('raw',at)), '。');
+  }
+  put('inspect-label', evidence && all.length > 1 ? '对照删法' : '核验结果');
+}
