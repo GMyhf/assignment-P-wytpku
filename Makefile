@@ -50,3 +50,10 @@ page:
 
 check-page:
 	node tools/pack.mjs --check
+
+.PHONY: ui screenshots
+ui: check-page
+	node tests/browser.mjs
+
+screenshots: check-page
+	node tests/browser.mjs --screenshots
