@@ -35,6 +35,7 @@ function counts() {
     bound:0, exact:0, single:0, partial:0, greedyOptimal:0, answerOptimal:0, shorter:0, saved:0,
     maxOps:0, hardCase:'', maxGain:0, gainCase:'', optimum:new Uint32Array(n+1),
     sumOps:0, sumReferences:0, unresolvedCase:'', suboptimalCase:'',
+    sumGreedy:0, sumAnswer:0, intervalRaised:0, intervalCloses:0, directSearches:0, directOps:0,
   };
 }
 
@@ -43,7 +44,8 @@ function fields(row) {
   row.optimum.forEach((v,k) => { if (v) histogram.push(`${k}=${v}`); });
   return [row.bound,row.exact,row.single,row.partial,row.greedyOptimal,row.answerOptimal,
     row.shorter,row.saved,row.maxOps,row.hardCase,row.maxGain,row.gainCase,histogram.join('|'),
-    row.sumOps,row.sumReferences,row.unresolvedCase,row.suboptimalCase];
+    row.sumOps,row.sumReferences,row.unresolvedCase,row.suboptimalCase,
+    row.sumGreedy,row.sumAnswer,row.intervalRaised,row.intervalCloses,row.directSearches,row.directOps];
 }
 
 function empty() {
@@ -115,10 +117,12 @@ function consume(line) {
     for (let j = 0; j < size; ++j) {
       if (e.log.trace.labels[e.log.trace.ids[j]] !== pages[e.positions[j]]) fail('page mapping');
     }
-    const { upper, states, bindings } = e.search;
+    const { lower, upper, states, bindings, direct, overlap, eventLower } = e.search;
     const greedy = e.greedy.positions;
     const proved = e.status === 'bound' || e.status === 'exact';
     if (upper !== greedy.length || e.floor > truth || size < truth || upper < size ||
+        lower > e.floor || eventLower > lower || (overlap !== null) !== (lower > eventLower) ||
+        states + bindings > e.search.limit || direct > states || e.stats.references > e.stats.limit ||
         (proved && (size !== truth || e.floor !== size))) fail('incorrect lower or upper bound');
     if (greedy !== e.positions) {
       const g = replay(pages,greedy);
@@ -143,6 +147,12 @@ function consume(line) {
     group.saved += upper-size;
     group.sumOps += states+bindings;
     group.sumReferences += e.stats.references;
+    group.sumGreedy += upper;
+    group.sumAnswer += size;
+    group.intervalRaised += overlap !== null;
+    group.intervalCloses += overlap !== null && upper === lower;
+    group.directSearches += direct > 0;
+    group.directOps += direct;
     if (states+bindings > group.maxOps) {
       group.maxOps = states+bindings;
       group.hardCase = word;

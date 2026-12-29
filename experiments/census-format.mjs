@@ -4,6 +4,7 @@ const fields = [
   'bound','exact','single','partial','greedyOptimal','answerOptimal','shorter','saved',
   'maxOps','hardCase','maxGain','gainCase','optimum','sumOps','sumReferences',
   'unresolvedCase','suboptimalCase',
+  'sumGreedy','sumAnswer','intervalRaised','intervalCloses','directSearches','directOps',
 ];
 const base = ['a','b','n','total','offset','count','stride'];
 const extra = [
@@ -29,7 +30,7 @@ export function parseHistogram(text, n, count) {
 }
 
 export function readRows(csv, a, b, n, total, count) {
-  const [fieldsLine, ...lines] = csv.trim().split('\n');
+  const [fieldsLine, ...lines] = csv.trim().split(/\r?\n/);
   if (fieldsLine !== header) throw new Error('incompatible census schema');
   const stride = Math.floor(total/count);
   let done = 0;
@@ -69,6 +70,17 @@ export function readRows(csv, a, b, n, total, count) {
           Boolean(value('suboptimalCase')) !== (value('answerOptimal') < size)) bad();
       let sum = 0;
       for (const [k,v] of value('optimum')) sum += k*v;
+      for (const [len,optimal] of [['sumGreedy','greedyOptimal'],['sumAnswer','answerOptimal']]) {
+        const misses = size - value(optimal);
+        if (value(len) < sum+misses || value(len) > Math.min(n*size,sum+n*misses)) bad();
+      }
+      if (value('sumGreedy') - value('sumAnswer') !== value('saved') ||
+          value('intervalRaised') > size || value('intervalCloses') > value('intervalRaised') ||
+          value('intervalCloses') > value('exact') || value('directSearches') > size ||
+          value('directSearches') > value('directOps') || value('directOps') > value('sumOps') ||
+          Boolean(value('directOps')) !== Boolean(value('directSearches')) ||
+          value('maxOps') > 250000 || value('sumOps') > size*value('maxOps') ||
+          value('sumReferences') > size*2000000) bad();
       return sum;
     }
     const free = check((k) => row[k]);
