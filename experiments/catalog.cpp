@@ -148,7 +148,7 @@ Count number(const std::string& s) {
 int main(int argc, char** argv) {
     try {
         if (argc < 4 || argc > 7) {
-            throw std::invalid_argument("catalog A B N [PATTERN | OFFSET COUNT [STRIDE]]");
+            throw std::invalid_argument("catalog A B N [PATTERN | --lookup | OFFSET COUNT [STRIDE]]");
         }
         const auto a = number(argv[1]), b = number(argv[2]), n = number(argv[3]);
         if (!a || b <= a || b > max_b || !n || n > max_n) {
@@ -157,6 +157,17 @@ int main(int argc, char** argv) {
         std::ios::sync_with_stdio(false);
         Catalog catalog(static_cast<int>(a), static_cast<int>(b));
         if (argc == 4) std::cout << catalog.ways({}, static_cast<int>(n)) << '\n';
+        else if (argc == 5 && std::string(argv[4]) == "--lookup") {
+            // Pair each reverse rank with a fresh forward selection. All
+            // lookups share one population count, including suffix states.
+            std::string pattern;
+            while (std::cin >> pattern) {
+                const Count rank = catalog.rank(static_cast<int>(n), pattern);
+                std::cout << rank << ',';
+                catalog.select(static_cast<int>(n), rank, 1, 1);
+            }
+            if (!std::cin.eof()) throw std::runtime_error("input failed");
+        }
         else if (argc == 5) std::cout << catalog.rank(static_cast<int>(n), argv[4]) << '\n';
         else catalog.select(static_cast<int>(n), number(argv[4]), number(argv[5]),
                             argc == 7 ? number(argv[6]) : 1);

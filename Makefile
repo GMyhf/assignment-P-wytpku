@@ -48,6 +48,33 @@ gaps: build/gap-catalog
 check-catalog: build/catalog
 	node experiments/check-catalog.mjs
 
+.PHONY: census-audit census-cases census-sample census-full
+census-audit:
+	mkdir -p build
+	node experiments/census-summary.mjs > build/census-summary.md
+	diff -u experiments/results/census/summary.md build/census-summary.md
+	node experiments/census-baseline.mjs > build/census-changes.md
+	diff -u experiments/results/census/changes.md build/census-changes.md
+
+census-cases: census-audit build/catalog
+	node experiments/census-witnesses.mjs
+
+census-sample: build/catalog
+	node experiments/census.mjs 3 4 15 > build/all-3-4-15.csv
+	cmp experiments/results/census/3-4-15.csv build/all-3-4-15.csv
+	node experiments/census.mjs 4 5 20 100000 > build/sample-4-5-20.csv
+	cmp experiments/results/census/4-5-20.csv build/sample-4-5-20.csv
+	node experiments/census.mjs 5 6 19 100000 30900000 > build/segment-5-6-19.csv
+	sed -n '1p;311p' experiments/results/census/5-6-19.csv > build/expected-segment.csv
+	cmp build/expected-segment.csv build/segment-5-6-19.csv
+
+# Multi-hour optional reproduction. Reuse only completed, validated cells.
+census-full: build/catalog
+	node experiments/batch.mjs build/census
+	node experiments/census-summary.mjs build/census > build/census-all.md
+	diff -u experiments/results/census/summary.md build/census-all.md
+	for f in experiments/results/census/[0-9]*.csv; do cmp "$$f" "build/census/$$(basename "$$f")" || exit 1; done
+
 .PHONY: challenge
 challenge:
 	node experiments/challenge.mjs --check
