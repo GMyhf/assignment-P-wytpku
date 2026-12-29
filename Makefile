@@ -20,6 +20,16 @@ bounds: build/bounds
 	diff -u experiments/results/priority.csv build/priority.csv
 	node --test tests/bounds.test.mjs
 
+build/event-bounds: tests/event-bounds.cpp
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+.PHONY: event-bounds
+event-bounds: build/event-bounds
+	./build/event-bounds > build/event-bounds.csv
+	diff -u experiments/results/event-bounds.csv build/event-bounds.csv
+	node --test tests/event-bounds.test.mjs
+
 build/catalog: experiments/catalog.cpp experiments/subset.hpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) experiments/catalog.cpp -o $@

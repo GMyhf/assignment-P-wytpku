@@ -238,9 +238,14 @@ def verify(report, original=None):
         notes.append("目标为保留首次反超。两次装入、逐出和重访均在原位，后文的最短性仅针对这一目标。")
     greedy, kind, checked = greedy_checks(e, pages, a, b, lower, target)
     length = len(kept)
-    floor = integer(e["floor"], lower, length, "当前下界")
+    initial = lower
+    if target and target["smallLoad"] > target["largeLoad"]:
+        initial += 3
+    elif target and target["smallLoad"] < target["largeLoad"]:
+        initial += max(4, 2*b + 3 + (b-a+1) + 2 - lower)
+    floor = integer(e["floor"], initial, length, "当前下界")
     search = e["search"]
-    same("搜索区间", [search["lower"], search["upper"]], [lower, len(greedy)])
+    same("搜索区间", [search["lower"], search["upper"]], [initial, len(greedy)])
     require(length <= len(greedy), "证据比初始上界更长")
     budget = integer(search["limit"], 0, 2_000_000, "搜索预算")
     states = integer(search["states"], 0, budget, "展开次数")
@@ -275,6 +280,8 @@ def verify(report, original=None):
         return notes, length == optimum
     if length == lower:
         return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], True
+    if length == initial:
+        return notes + ["证据达到给定装入顺序的长度下界，条件最短性依赖 docs/loads.md 的证明。"], True
     return notes + ["超过 20 项，未独立验证输入特有的搜索下界或全局最短性。"], False
 
 

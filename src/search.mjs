@@ -2,6 +2,7 @@ import { embed } from './bind.mjs';
 import { indexTrace } from './scope.mjs';
 import { enumeratePlans } from './plans.mjs';
 import { crossingWindow } from './crossing.mjs';
+import { minimumForEvent } from './bounds.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
@@ -30,11 +31,13 @@ export function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
-  const index = upper > candidate.floor && meter.limit
+  const lower = minimumForEvent(a,b,target);
+  if (lower > upper) throw new Error('装入次序与长度下界冲突。');
+  const index = upper > lower && meter.limit
     ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   let positions = candidate.positions;
-  let floor = candidate.floor;
+  let floor = lower;
   while (floor < upper && !meter.stopped) {
     if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
       meter.stopped = 'depth';
@@ -53,7 +56,7 @@ export function improve(log, candidate, meter, target = null) {
   }
 
   const search = {
-    lower: candidate.floor, upper, limit: meter.limit, states: meter.states,
+    lower, upper, limit: meter.limit, states: meter.states,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
     bindings: meter.bindings, plans: meter.plans, stop: meter.stopped ?? 'closed',

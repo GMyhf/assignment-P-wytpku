@@ -94,6 +94,22 @@ class CertificateChecks(unittest.TestCase):
             verify(same_size)
         self.assertTrue(verify(report("matrix", "--max", 24, "--keep-crossing"))[1])
 
+    def test_asynchronous_loads(self):
+        for word in ("abcdeabcfagbhcafa", "abcdeafcdbgbchdigb"):
+            # Duplicated visits push the source over 20 steps, so the audit
+            # must distinguish agreement with a theorem from enumeration.
+            text = " ".join(str(ord(p)-97) for p in word for _ in range(3))
+            cmd = ["node", "cli.mjs", "-", "--json", "--pair", "4", "5",
+                   "--keep-crossing", "--search", "0", "--limit", "0"]
+            d = json.loads(subprocess.check_output(cmd, input=text, text=True))
+            notes, proved = verify(d)
+            self.assertTrue(proved)
+            self.assertIn("docs/loads.md", notes[-1])
+            self.assertEqual(d["evidence"]["search"]["lower"], len(word))
+            d["evidence"]["search"]["lower"] -= 1
+            with self.assertRaisesRegex(ValueError, "搜索区间"):
+                verify(d)
+
 
 if __name__ == "__main__":
     unittest.main()

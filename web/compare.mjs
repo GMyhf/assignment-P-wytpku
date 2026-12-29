@@ -198,6 +198,8 @@ function extra(r) {
     : '容量 b ≥ 2a − 1 时不可能有总量异常。推导见 docs/bound.md。'));
   if (e) {
     const { stats: s, search: h } = e;
+    if (h.lower > r.bound) more.append(node('p','',
+      `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.lower} 项。推导见 docs/loads.md。`));
     more.append(node('p','',`删减阶段从 ${number(s.seedLength)} 项起步，尝试 ${number(s.trials)} 次，总计重放 ${number(s.references)} / ${number(s.limit)} 项。末轮在贪心结果上单删复查 ${s.checked} 项。`),
       node('p','',`精确搜索保留 ${number(h.indexed)} 个检索位置，尝试 ${number(h.plans)} 种完整动作。抽象节点 ${number(h.states)} 个，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
   }

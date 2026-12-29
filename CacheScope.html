@@ -927,6 +927,16 @@ function minimumLength(a, b) {
   return 2 * b + 4 + Math.max(0, 2 * gap + 1 - a);
 }
 
+// For first-crossing witnesses only, not for arbitrary positive replays.
+// These are lower bounds, not necessarily attained. See docs/loads.md.
+function minimumForEvent(a, b, target) {
+  const base = minimumLength(a,b);
+  if (base === null || !target || target.smallLoad === target.largeLoad) return base;
+  if (target.largeLoad < target.smallLoad) return base + 3;
+  const s = Math.max(a + 1, 2 * (b - a + 1));
+  return base + Math.max(4,b - s + 3);
+}
+
 // A synthetic teaching example. Never substitute it for input-derived evidence.
 function constructExample(a, b) {
   if (minimumLength(a, b) === null) return null;
@@ -944,7 +954,7 @@ function constructExample(a, b) {
   pages.push(b + 1);
   return pages;
 }
-return { minimumLength, constructExample };
+return { minimumLength, minimumForEvent, constructExample };
 })();
 
 modules['src/explain.mjs'] = (() => {
@@ -1781,6 +1791,7 @@ const { embed } = modules['src/bind.mjs'];
 const { indexTrace } = modules['src/scope.mjs'];
 const { enumeratePlans } = modules['src/plans.mjs'];
 const { crossingWindow } = modules['src/crossing.mjs'];
+const { minimumForEvent } = modules['src/bounds.mjs'];
 
 const DEFAULT_SEARCH_LIMIT = 250_000;
 const MAX_SEARCH_LIMIT = 2_000_000;
@@ -1809,11 +1820,13 @@ function improve(log, candidate, meter, target = null) {
   const a = log.small.capacity;
   const b = log.large.capacity;
   const upper = candidate.positions.length;
-  const index = upper > candidate.floor && meter.limit
+  const lower = minimumForEvent(a,b,target);
+  if (lower > upper) throw new Error('装入次序与长度下界冲突。');
+  const index = upper > lower && meter.limit
     ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
   let positions = candidate.positions;
-  let floor = candidate.floor;
+  let floor = lower;
   while (floor < upper && !meter.stopped) {
     if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
       meter.stopped = 'depth';
@@ -1832,7 +1845,7 @@ function improve(log, candidate, meter, target = null) {
   }
 
   const search = {
-    lower: candidate.floor, upper, limit: meter.limit, states: meter.states,
+    lower, upper, limit: meter.limit, states: meter.states,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
     bindings: meter.bindings, plans: meter.plans, stop: meter.stopped ?? 'closed',
@@ -2133,6 +2146,9 @@ function* formatResult(result, steps = false) {
     const source = crossingOf(result.original, result.explanation);
     if (result.goal === 'crossing') {
       yield `固定首次反超。页 ${source.page} 的小侧装入、大侧装入、大侧逐出和重访原位为 ${source.smallLoad}、${source.largeLoad}、${source.eviction}、${source.revisit}。`;
+      if (search.lower > result.bound) {
+        yield `两侧装入步不同，保留该事件至少需要 ${search.lower} 项（见 docs/loads.md）。`;
+      }
     } else if (!sameCrossing(event, source)) {
       yield `证据的首次反超事件已改变（页 ${event.page}，原第 ${event.revisit} 项）。用 --keep-crossing 可固定原事件。`;
     }
@@ -3176,6 +3192,8 @@ function extra(r) {
     : '容量 b ≥ 2a − 1 时不可能有总量异常。推导见 docs/bound.md。'));
   if (e) {
     const { stats: s, search: h } = e;
+    if (h.lower > r.bound) more.append(node('p','',
+      `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.lower} 项。推导见 docs/loads.md。`));
     more.append(node('p','',`删减阶段从 ${number(s.seedLength)} 项起步，尝试 ${number(s.trials)} 次，总计重放 ${number(s.references)} / ${number(s.limit)} 项。末轮在贪心结果上单删复查 ${s.checked} 项。`),
       node('p','',`精确搜索保留 ${number(h.indexed)} 个检索位置，尝试 ${number(h.plans)} 种完整动作。抽象节点 ${number(h.states)} 个，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
   }

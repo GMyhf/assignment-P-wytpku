@@ -6,6 +6,16 @@ export function minimumLength(a, b) {
   return 2 * b + 4 + Math.max(0, 2 * gap + 1 - a);
 }
 
+// For first-crossing witnesses only, not for arbitrary positive replays.
+// These are lower bounds, not necessarily attained. See docs/loads.md.
+export function minimumForEvent(a, b, target) {
+  const base = minimumLength(a,b);
+  if (base === null || !target || target.smallLoad === target.largeLoad) return base;
+  if (target.largeLoad < target.smallLoad) return base + 3;
+  const s = Math.max(a + 1, 2 * (b - a + 1));
+  return base + Math.max(4,b - s + 3);
+}
+
 // A synthetic teaching example. Never substitute it for input-derived evidence.
 export function constructExample(a, b) {
   if (minimumLength(a, b) === null) return null;
