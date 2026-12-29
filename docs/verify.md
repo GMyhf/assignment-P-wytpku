@@ -38,7 +38,7 @@ make verify
 | `evidence` | 仅在选定对总差为正时生成，否则为 `null`。其内 `positions` 是原下标，`pages` 是证据页。`small, large, delta, lru`、事件步号和解释都来自重新冷启动 |
 | `evidence.greedy, evidence.stats` | 中间结果状态、原下标和删减预算。`checked` 是对最终贪心序列从头重查的项数，可能大于精确证据长度 |
 | `evidence.event` | 将证据首次反超的页、两次装入、逐出与重访映射回原位。固定目标还要逐项与原事件核对，并在最后一步首次反超 |
-| `evidence.search` | `lower` 是当前目标的起始下界（固定时考虑装入先后），`upper` 为贪心长度，`states + bindings` 是计费操作。`closed / found / budget / depth` 对应排尽更短层、找到解、用完操作、深度受限 |
+| `evidence.search` | `lower` 是当前目标的起始下界（固定时考虑装入先后），`upper` 为贪心长度，`states + bindings` 是计费操作。重建从 `anchors` 次重访起步，`anchorOps` 已计入 `bindings`。`closed / found / budget / depth` 对应排尽更短层、找到解、用完操作、深度受限 |
 | `evidence.floor, evidence.status` | 当前最优长度的下界及保证。`bound` 达通用下界，`exact` 输入内最短，`single` 逐项不可约，`partial` 已验证有效但单删未查完 |
 
 [反向测试](../tests/verify_test.py) 主动篡改下标、页号、事件、计数和状态，还将一条表面一致的 15 项局部结果改称最短。核验器应拒绝这些文件。

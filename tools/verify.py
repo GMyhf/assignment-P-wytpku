@@ -250,6 +250,10 @@ def verify(report, original=None):
     budget = integer(search["limit"], 0, 2_000_000, "搜索预算")
     states = integer(search["states"], 0, budget, "展开次数")
     bindings = integer(search["bindings"], 0, budget - states, "匹配次数")
+    anchors = integer(search["anchors"], 0, min(budget // 4, large), "重访尝试次数")
+    integer(search["anchorOps"], anchors, min(bindings, budget // 4), "重访重建操作数")
+    if target:
+        require(anchors <= int(target["smallLoad"] == target["largeLoad"]), "固定事件重访错误")
     integer(search["plans"], 0, states, "完整动作序列数")
     indexed = integer(search["indexed"], 0, len(pages), "保留检索长度")
     integer(search["regions"], 0, indexed, "区段数")

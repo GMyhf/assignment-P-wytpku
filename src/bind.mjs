@@ -1,14 +1,9 @@
+import { lowerBound } from './scope.mjs';
+
 // Bind one symbolic FIFO path to a subsequence of the original input.
 // Every position here is in the compact input until the final original[] map.
 function atLeast(list, start) {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (list[mid] < start) lo = mid + 1;
-    else hi = mid;
-  }
-  return list[lo] ?? Infinity;
+  return list[lowerBound(list, start)] ?? Infinity;
 }
 
 export function embed(plan, index, meter, lookAhead, bounds = null) {

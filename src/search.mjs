@@ -3,6 +3,7 @@ import { indexTrace } from './scope.mjs';
 import { enumeratePlans } from './plans.mjs';
 import { crossingWindow } from './crossing.mjs';
 import { minimumForEvent } from './bounds.mjs';
+import { tryRevisits } from './anchor.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
@@ -13,7 +14,7 @@ export function searchMeter(limit) {
     throw new RangeError(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
   }
   return {
-    limit, states: 0, bindings: 0, plans: 0, stopped: null,
+    limit, states: 0, bindings: 0, plans: 0, anchors: 0, stopped: null,
     tick(type) {
       if (this.states + this.bindings >= this.limit) {
         this.stopped = 'budget';
@@ -36,7 +37,13 @@ export function improve(log, candidate, meter, target = null) {
   const index = upper > lower && meter.limit
     ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
-  let positions = candidate.positions;
+  // Only spend the extra indexing cost where a long search region
+  // remains after compaction. A long run of hits alone does not qualify.
+  const long = index?.ranges.some(({start,end}) => end-start >= 2*lower);
+  const anchored = long && lower === candidate.floor ? tryRevisits(log,target,meter) : null;
+  const anchorOps = meter.bindings;
+  if (anchored) meter.stopped = 'found';
+  let positions = anchored ?? candidate.positions;
   let floor = lower;
   while (floor < upper && !meter.stopped) {
     if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
@@ -57,6 +64,7 @@ export function improve(log, candidate, meter, target = null) {
 
   const search = {
     lower, upper, limit: meter.limit, states: meter.states,
+    anchors: meter.anchors, anchorOps,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
     bindings: meter.bindings, plans: meter.plans, stop: meter.stopped ?? 'closed',

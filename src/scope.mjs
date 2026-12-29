@@ -1,3 +1,14 @@
+// First index in a sorted position list with value >= key.
+export function lowerBound(list, key) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (list[mid] < key) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 // Safe preprocessing for the *exact* search. A greedy deletion need not
 // preserve a shortest solution. These three reductions do. See docs/search.md.
 export function indexTrace(trace, a, b, floor, target = null) {

@@ -34,7 +34,9 @@ test('C++ fixture, real matrix coordinates and independent compressed replay', (
   assert.deepEqual([e.status, e.search.upper, e.positions.length], ['bound',51,50]);
   const kept = Array.from(e.positions, (i) => accessAt(spec, i + 1).id);
   assert.equal(difference(kept, 22, 23), 1);
-  assert.equal(e.explanation.crossing.page, 57); // a NEW cold start, not the same crossing
+  assert.equal(e.event.revisit,243);
+  assert.equal(e.explanation.crossing.page,1); // a NEW cold start, not the same crossing
+  assert.deepEqual(accessAt(spec,e.event.revisit), { name:'A', row:0, col:10, id:1 });
 });
 
 test('removing an anomaly does not imply fewer faults', () => {

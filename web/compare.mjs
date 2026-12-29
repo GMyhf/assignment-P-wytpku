@@ -200,8 +200,12 @@ function extra(r) {
     const { stats: s, search: h } = e;
     if (h.lower > r.bound) more.append(node('p','',
       `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.lower} 项。推导见 docs/loads.md。`));
+    const rebuild = h.anchors
+      ? `根据 ${number(h.anchors)} 次重访尝试重建，用了 ${number(h.anchorOps)} 次匹配检查。` : '';
+    const paths = h.indexed ? `在 ${number(h.indexed)} 项中检索，尝试 ${number(h.plans)} 种完整动作。` : '';
     more.append(node('p','',`删减阶段从 ${number(s.seedLength)} 项起步，尝试 ${number(s.trials)} 次，总计重放 ${number(s.references)} / ${number(s.limit)} 项。末轮在贪心结果上单删复查 ${s.checked} 项。`),
-      node('p','',`精确搜索保留 ${number(h.indexed)} 个检索位置，尝试 ${number(h.plans)} 种完整动作。抽象节点 ${number(h.states)} 个，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
+      node('p','',rebuild + paths +
+        `搜索共访问 ${number(h.states)} 个抽象节点，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
   }
   return more;
 }

@@ -1467,18 +1467,98 @@ function reduce(log, { method = 'guided', limit = DEFAULT_REPLAY_LIMIT } = {}, t
 return { DEFAULT_REPLAY_LIMIT, MAX_REPLAY_LIMIT, reduce };
 })();
 
+modules['src/scope.mjs'] = (() => {
+// First index in a sorted position list with value >= key.
+function lowerBound(list, key) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (list[mid] < key) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+// Safe preprocessing for the *exact* search. A greedy deletion need not
+// preserve a shortest solution. These three reductions do. See docs/search.md.
+function indexTrace(trace, a, b, floor, target = null) {
+  const runs = [];
+  const frequency = new Uint32Array(trace.labels.length);
+  // With a required event, do NOT rename/delete equivalent visits. A
+  // prescribed index must stay available. Keep the whole prefix intact.
+  const length = target ? target.revisit : trace.ids.length;
+  for (let i = 0; i < length; ++i) {
+    const page = trace.ids[i];
+    // Two adjacent equal references can contribute at most one useful step.
+    if (!target && i && trace.ids[i - 1] === page) continue;
+    ++frequency[page];
+    runs.push(i);
+  }
+
+  const original = [];
+  const ids = [];
+  const occurrences = new Array(frequency.length);
+  const previous = [];
+  let singletons = 0;
+  for (const i of runs) {
+    const page = trace.ids[i];
+    singletons = frequency[page] === 1 ? singletons + 1 : 0;
+    // Any b selected singletons in a row flush BOTH queues. They have no
+    // future references and each adds the same fault to both sides.
+    if (!target && singletons > b) continue;
+    const list = occurrences[page] ??= [];
+    previous.push(list.length ? list[list.length - 1] : -1);
+    list.push(ids.length);
+    original.push(i);
+    ids.push(page);
+  }
+
+  // Partition at every boundary where no name occurs on both sides.
+  // Fault differences add across such a cut for *any* subsequence, hence
+  // an optimum lies wholly in one part. Even a non-anomalous part can win.
+  const ranges = [];
+  const later = new Uint32Array(ids.length);
+  const busy = new Uint16Array(frequency.length);
+  const index = { ids, occurrences, previous, later, original, ranges, busy, b };
+  for (const list of occurrences) {
+    if (!list) continue;
+    for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
+  }
+  if (target) {
+    ranges.push({ start: 0, end: length });
+    return index;
+  }
+  const needed = b - a + 1;
+  let start = 0, last = 0, unique = 0, twice = 0, thrice = 0;
+  for (let i = 0; i < ids.length; ++i) {
+    const list = occurrences[ids[i]];
+    if (previous[i] === -1) {
+      ++unique;
+      twice += list.length >= 2;
+      thrice += list.length >= 3;
+      last = Math.max(last, list[list.length - 1]);
+    }
+    if (i !== last) continue;
+    // The proof in docs/bound.md needs m distinct matched pages (at least
+    // three visits apiece) plus the revisited page x.
+    if (i + 1 - start >= floor && unique > b && twice > needed && thrice >= needed) {
+      ranges.push({ start, end: i + 1 });
+    }
+    start = i + 1;
+    unique = twice = thrice = 0;
+  }
+  return index;
+}
+return { lowerBound, indexTrace };
+})();
+
 modules['src/bind.mjs'] = (() => {
+const { lowerBound } = modules['src/scope.mjs'];
+
 // Bind one symbolic FIFO path to a subsequence of the original input.
 // Every position here is in the compact input until the final original[] map.
 function atLeast(list, start) {
-  let lo = 0;
-  let hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (list[mid] < start) lo = mid + 1;
-    else hi = mid;
-  }
-  return list[lo] ?? Infinity;
+  return list[lowerBound(list, start)] ?? Infinity;
 }
 
 function embed(plan, index, meter, lookAhead, bounds = null) {
@@ -1619,80 +1699,6 @@ function embed(plan, index, meter, lookAhead, bounds = null) {
 return { embed };
 })();
 
-modules['src/scope.mjs'] = (() => {
-// Safe preprocessing for the *exact* search. A greedy deletion need not
-// preserve a shortest solution. These three reductions do. See docs/search.md.
-function indexTrace(trace, a, b, floor, target = null) {
-  const runs = [];
-  const frequency = new Uint32Array(trace.labels.length);
-  // With a required event, do NOT rename/delete equivalent visits. A
-  // prescribed index must stay available. Keep the whole prefix intact.
-  const length = target ? target.revisit : trace.ids.length;
-  for (let i = 0; i < length; ++i) {
-    const page = trace.ids[i];
-    // Two adjacent equal references can contribute at most one useful step.
-    if (!target && i && trace.ids[i - 1] === page) continue;
-    ++frequency[page];
-    runs.push(i);
-  }
-
-  const original = [];
-  const ids = [];
-  const occurrences = new Array(frequency.length);
-  const previous = [];
-  let singletons = 0;
-  for (const i of runs) {
-    const page = trace.ids[i];
-    singletons = frequency[page] === 1 ? singletons + 1 : 0;
-    // Any b selected singletons in a row flush BOTH queues. They have no
-    // future references and each adds the same fault to both sides.
-    if (!target && singletons > b) continue;
-    const list = occurrences[page] ??= [];
-    previous.push(list.length ? list[list.length - 1] : -1);
-    list.push(ids.length);
-    original.push(i);
-    ids.push(page);
-  }
-
-  // Partition at every boundary where no name occurs on both sides.
-  // Fault differences add across such a cut for *any* subsequence, hence
-  // an optimum lies wholly in one part. Even a non-anomalous part can win.
-  const ranges = [];
-  const later = new Uint32Array(ids.length);
-  const busy = new Uint16Array(frequency.length);
-  const index = { ids, occurrences, previous, later, original, ranges, busy, b };
-  for (const list of occurrences) {
-    if (!list) continue;
-    for (let j = 0; j < list.length; ++j) later[list[j]] = list.length - j - 1;
-  }
-  if (target) {
-    ranges.push({ start: 0, end: length });
-    return index;
-  }
-  const needed = b - a + 1;
-  let start = 0, last = 0, unique = 0, twice = 0, thrice = 0;
-  for (let i = 0; i < ids.length; ++i) {
-    const list = occurrences[ids[i]];
-    if (previous[i] === -1) {
-      ++unique;
-      twice += list.length >= 2;
-      thrice += list.length >= 3;
-      last = Math.max(last, list[list.length - 1]);
-    }
-    if (i !== last) continue;
-    // The proof in docs/bound.md needs m distinct matched pages (at least
-    // three visits apiece) plus the revisited page x.
-    if (i + 1 - start >= floor && unique > b && twice > needed && thrice >= needed) {
-      ranges.push({ start, end: i + 1 });
-    }
-    start = i + 1;
-    unique = twice = thrice = 0;
-  }
-  return index;
-}
-return { indexTrace };
-})();
-
 modules['src/plans.mjs'] = (() => {
 const { minimumLength } = modules['src/bounds.mjs'];
 
@@ -1786,12 +1792,177 @@ function enumeratePlans(a, b, length, meter, visit) {
 return { enumeratePlans };
 })();
 
+modules['src/anchor.mjs'] = (() => {
+const { lowerBound } = modules['src/scope.mjs'];
+
+// Construct a length-L witness around an actual large-cache eviction.
+// This is a sufficient test only. Failure never excludes a length.
+// docs/anchors.md gives the sequence W, P, x, C, x and index conventions.
+
+// The paired pages P are the first m of W, in the same order. x is
+// inserted at load, evicted at eviction, and revisited at end.
+// All positions and ranks in this module are zero-based.
+function build(ids, lists, a, b, load, eviction, end, pay) {
+  const m = b - a + 1, s = Math.max(a+1, 2*m);
+  const gap = b - s;
+  if (load < s + m || eviction - load < b) return null;
+  const x = ids[load], last = ids[eviction];
+  const before = (p, i) => lists[p][lowerBound(lists[p], i) - 1] ?? -1;
+
+  // Reserve C[b-1] for the original eviction. A paired page must
+  // also have two visits before load, at least s positions apart.
+  const latest = new Map(), options = [];
+  for (let i = load + 1; i < eviction; ++i) {
+    if (!pay()) return null;
+    const p = ids[i];
+    if (p === last || p === x) continue;
+    if (!latest.has(p)) {
+      const span = before(p,load) - lists[p][0];
+      if (span >= s) options.push({ p, span });
+    }
+    latest.set(p,i);
+  }
+  if (latest.size < b-1 || options.length < m) return null;
+  options.sort((u,v) => v.span - u.span);
+
+  const W = new Uint32Array(s), P = new Uint32Array(m), C = new Uint32Array(b);
+  const paired = new Map(), middle = new Map(), tail = new Map();
+  C[b-1] = eviction;
+
+  // W[m..s) may share a page with C[j] only after it is absent from
+  // the large FIFO. Build latest-first as this restriction gets looser.
+  function fillMiddle() {
+    middle.clear();
+    let i = P[0];
+    for (let r = s-1; r >= m; --r) {
+      while (true) {
+        if (!pay() || --i <= W[m-1] + r - m) return false;
+        const p = ids[i];
+        if (p === x || paired.has(p) || middle.has(p)) continue;
+        if (tail.has(p) && tail.get(p) < gap + r) continue;
+        W[r] = i;
+        middle.set(p,r);
+        break;
+      }
+    }
+    return true;
+  }
+
+  // Extend C with distinct pages. 'hits' counts paired pages already
+  // used. 'slack' is the number of distinct unused names that may be lost.
+  function extend(j, start, hits, slack) {
+    if (j === b-1) return hits === m;
+    let limit = eviction - (b-1-j);
+    let deadline = Infinity;
+    for (const [p,r] of paired) {
+      if (tail.has(p)) continue;
+      limit = Math.min(limit, latest.get(p) - Math.max(0, gap+r-j));
+      deadline = Math.min(deadline, a-m+r-1);
+    }
+    const tried = new Set();
+    for (let i = start; i <= limit; ++i) {
+      if (!pay()) return false;
+      const p = ids[i];
+      if (p === x || p === last || tail.has(p)) continue;
+      const finalVisit = latest.get(p) === i;
+      if (finalVisit && slack === 0) limit = i;
+      const room = slack; // taking this occurrence does not lose its name
+      if (finalVisit) --slack;
+      if (tried.has(p)) continue;
+      tried.add(p);
+
+      const hit = paired.has(p);
+      const priorMisses = j - hits;
+      if (hit) {
+        const r = paired.get(p);
+        if (j < gap+r || priorMisses > a-m+r-1) continue;
+      } else if (priorMisses >= deadline) continue;
+
+      C[j] = i;
+      tail.set(p,j);
+      // Changing C may require new W positions. On success they stay
+      // valid for every ancestor with a shorter C. Restore on failure.
+      if (middle.has(p) && gap + middle.get(p) > j && !fillMiddle()) {
+        tail.delete(p);
+        if (!fillMiddle()) return false;
+        continue;
+      }
+      if (extend(j+1,i+1,hits+Number(hit),room)) return true;
+      tail.delete(p);
+    }
+    return false;
+  }
+
+  function choose(r,start) {
+    if (r === m) {
+      let i = load;
+      for (let h = m-1; h >= 0; --h) {
+        if (!pay()) return false;
+        i = before(ids[W[h]],i);
+        if (i <= W[m-1] + s - m + h) return false;
+        P[h] = i;
+      }
+      return fillMiddle() && extend(0,load+1,0,latest.size-b+1);
+    }
+    for (const {p} of options) {
+      if (!pay()) return false;
+      if (paired.has(p)) continue;
+      const i = lists[p][lowerBound(lists[p],start)];
+      if (i === undefined || i + s - r + m > load) continue;
+      W[r] = i;
+      paired.set(p,r);
+      if (choose(r+1,i+1)) return true;
+      paired.delete(p);
+    }
+    return false;
+  }
+  return choose(0,0) ? Uint32Array.of(...W,...P,load,...C,end) : null;
+}
+
+// Use at most a quarter of the joint budget. In free mode, try original
+// large-only faults in chronological order and cap effort per revisit.
+// With a fixed target only the specified load/eviction/revisit is allowed.
+function tryRevisits(log, target, meter) {
+  const { ids, labels } = log.trace;
+  const { large, small } = log;
+  const a = small.capacity, b = large.capacity;
+  const cap = Math.floor(meter.limit / 4);
+  if (!cap || (target && target.largeLoad !== target.smallLoad)) return null;
+  const lists = new Array(labels.length);
+  const n = target ? target.revisit : ids.length;
+  for (let i = 0; i < n; ++i) (lists[ids[i]] ??= []).push(i);
+
+  function attempt(load, eviction, revisit) {
+    const stop = target ? cap : Math.min(cap,meter.bindings + 8192);
+    const pay = () => meter.bindings < stop && meter.tick('bindings');
+    if (!pay()) return null;
+    ++meter.anchors;
+    return build(ids,lists,a,b,load,eviction,revisit,pay);
+  }
+  if (target) return attempt(target.largeLoad-1,target.eviction-1,target.revisit-1);
+
+  const previous = new Int32Array(labels.length).fill(-1);
+  for (let rank = 0; rank < large.loads.length && meter.bindings < cap; ++rank) {
+    const step = large.loads[rank], page = ids[step];
+    if (small.prefix[step+1] === small.prefix[step]) {
+      const prior = previous[page];
+      const found = attempt(large.loads[prior],large.loads[prior+b],step);
+      if (found) return found;
+    }
+    previous[page] = rank;
+  }
+  return null;
+}
+return { tryRevisits };
+})();
+
 modules['src/search.mjs'] = (() => {
 const { embed } = modules['src/bind.mjs'];
 const { indexTrace } = modules['src/scope.mjs'];
 const { enumeratePlans } = modules['src/plans.mjs'];
 const { crossingWindow } = modules['src/crossing.mjs'];
 const { minimumForEvent } = modules['src/bounds.mjs'];
+const { tryRevisits } = modules['src/anchor.mjs'];
 
 const DEFAULT_SEARCH_LIMIT = 250_000;
 const MAX_SEARCH_LIMIT = 2_000_000;
@@ -1802,7 +1973,7 @@ function searchMeter(limit) {
     throw new RangeError(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
   }
   return {
-    limit, states: 0, bindings: 0, plans: 0, stopped: null,
+    limit, states: 0, bindings: 0, plans: 0, anchors: 0, stopped: null,
     tick(type) {
       if (this.states + this.bindings >= this.limit) {
         this.stopped = 'budget';
@@ -1825,7 +1996,13 @@ function improve(log, candidate, meter, target = null) {
   const index = upper > lower && meter.limit
     ? indexTrace(log.trace, a, b, candidate.floor, target) : null;
   if (index && !index.ranges.length) throw new Error('搜索范围与已验证的证据冲突。');
-  let positions = candidate.positions;
+  // Only spend the extra indexing cost where a long search region
+  // remains after compaction. A long run of hits alone does not qualify.
+  const long = index?.ranges.some(({start,end}) => end-start >= 2*lower);
+  const anchored = long && lower === candidate.floor ? tryRevisits(log,target,meter) : null;
+  const anchorOps = meter.bindings;
+  if (anchored) meter.stopped = 'found';
+  let positions = anchored ?? candidate.positions;
   let floor = lower;
   while (floor < upper && !meter.stopped) {
     if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
@@ -1846,6 +2023,7 @@ function improve(log, candidate, meter, target = null) {
 
   const search = {
     lower, upper, limit: meter.limit, states: meter.states,
+    anchors: meter.anchors, anchorOps,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
     bindings: meter.bindings, plans: meter.plans, stop: meter.stopped ?? 'closed',
@@ -2156,7 +2334,9 @@ function* formatResult(result, steps = false) {
     yield `原下标（从 1 起） ${preview(positions)}`;
     yield `页号 ${preview(pages)}`;
     yield `贪心保留 ${search.upper} 项，删减试验 ${stats.trials} 次，重放 ${stats.references}/${stats.limit} 项。`;
-    yield `精确搜索尝试 ${search.plans} 个动作序列，已用 ${search.states + search.bindings}/${search.limit} 次操作。`;
+    const route = search.anchors
+      ? `从 ${search.anchors} 次重访尝试重建（${search.anchorOps} 次操作），` : '';
+    yield `搜索${route}尝试 ${search.plans} 个抽象动作序列，合计 ${search.states + search.bindings}/${search.limit} 次操作。`;
     if (search.stop === 'budget' || search.stop === 'depth') {
       const cause = search.stop === 'budget' ? '操作预算' : '深度上限';
       yield `搜索达到${cause}。当前目标下的最短长度仍在 [${floor}, ${pages.length}] 内。`;
@@ -3194,8 +3374,12 @@ function extra(r) {
     const { stats: s, search: h } = e;
     if (h.lower > r.bound) more.append(node('p','',
       `反超页在两边的装入步不同。若要保留该次反超，证据至少需 ${h.lower} 项。推导见 docs/loads.md。`));
+    const rebuild = h.anchors
+      ? `根据 ${number(h.anchors)} 次重访尝试重建，用了 ${number(h.anchorOps)} 次匹配检查。` : '';
+    const paths = h.indexed ? `在 ${number(h.indexed)} 项中检索，尝试 ${number(h.plans)} 种完整动作。` : '';
     more.append(node('p','',`删减阶段从 ${number(s.seedLength)} 项起步，尝试 ${number(s.trials)} 次，总计重放 ${number(s.references)} / ${number(s.limit)} 项。末轮在贪心结果上单删复查 ${s.checked} 项。`),
-      node('p','',`精确搜索保留 ${number(h.indexed)} 个检索位置，尝试 ${number(h.plans)} 种完整动作。抽象节点 ${number(h.states)} 个，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
+      node('p','',rebuild + paths +
+        `搜索共访问 ${number(h.states)} 个抽象节点，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
   }
   return more;
 }
