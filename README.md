@@ -13,3 +13,7 @@ node --test tests/*.test.mjs
 经典样例的 3、4 框缺页数为 9、10。第 5 步命中结果第一次不同，第 8 步第一次只有 4 框缺页，第 12 步其累计缺页第一次更多。追加页 2 会打平，说明正差前缀不足以判断整条记录。
 
 经典现象及序列见 [Bélády 等的论文条目](https://research.ibm.com/publications/an-anomaly-in-space-time-characteristics-of-certain-programs-running-in-a-paging-machine) 和 [Fornai 与 Iványi 第 2 节](https://arxiv.org/pdf/1003.1336#page=3)。实现和测试由 OpenAI Codex 按学生给出的任务与课程要求生成及执行，学生复核待完成。
+
+### 为什么已经最短
+
+[长度下界与达到下界的构造](docs/bound.md)解释了 3→4 为什么至少要 12 次访问，也讨论了 4→6 等非相邻容量对。若有 C++17 编译器、Make 和 diff，可以运行 `make bounds`。它用独立的图搜索重新计算小容量答案，并逐行对比已保存的结果。
