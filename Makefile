@@ -68,7 +68,7 @@ build/workloads: experiments/workloads.cpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) $< -o $@
 
-.PHONY: workloads-sample workloads workload-audit confirm-sample confirm compare-replay
+.PHONY: workloads-sample workloads workload-audit confirm-sample confirm compare-replay third-sample third
 workloads-sample: build/workloads
 	node experiments/check-workloads.mjs
 	node experiments/workloads.mjs --sample
@@ -76,6 +76,10 @@ workloads-sample: build/workloads
 confirm-sample: build/workloads
 	node experiments/check-workloads.mjs --confirm
 	node experiments/workloads.mjs --confirm --sample
+
+third-sample: build/workloads
+	node experiments/check-workloads.mjs --third
+	node experiments/workloads.mjs --third --sample
 
 workload-audit:
 	mkdir -p build
@@ -85,26 +89,35 @@ workload-audit:
 	diff -u experiments/results/workload/comparison.md build/comparison.md
 	python3 experiments/compare-summary.py --confirm > build/confirm-summary.md
 	diff -u experiments/results/confirm/summary.md build/confirm-summary.md
+	python3 experiments/refinement.py > build/refinements.md
+	diff -u experiments/results/refinements.md build/refinements.md
 
 compare-replay: build/workloads
 	./build/workloads tile-59-14-20 > build/transpose.txt
 	cmp examples/transpose.txt build/transpose.txt
-	python3 experiments/compare-summary.py --replay > build/replayed.md
-	diff -u experiments/results/workload/comparison.md build/replayed.md
-	python3 experiments/compare-summary.py --confirm --replay > build/replayed-confirm.md
-	diff -u experiments/results/confirm/summary.md build/replayed-confirm.md
+	python3 experiments/refinement.py --replay > build/replayed.md
+	diff -u experiments/results/refinements.md build/replayed.md
 
 workloads: build/workloads workload-audit
 	node experiments/workloads.mjs
 	cmp experiments/results/workload/cases.csv build/workload/cases.csv
 	cmp experiments/results/workload/evidence.csv build/workload/evidence.csv
 	cmp experiments/results/workload/comparison.csv build/workload/comparison.csv
+	cmp experiments/results/workload/refinement.csv build/workload/refinement.csv
 
 confirm: build/workloads workload-audit
 	node experiments/workloads.mjs --confirm
 	cmp experiments/results/confirm/cases.csv build/confirm/cases.csv
 	cmp experiments/results/confirm/evidence.csv build/confirm/evidence.csv
 	cmp experiments/results/confirm/comparison.csv build/confirm/comparison.csv
+	cmp experiments/results/confirm/refinement.csv build/confirm/refinement.csv
+
+third: build/workloads workload-audit
+	node experiments/workloads.mjs --third
+	cmp experiments/results/third/cases.csv build/third/cases.csv
+	cmp experiments/results/third/evidence.csv build/third/evidence.csv
+	cmp experiments/results/third/comparison.csv build/third/comparison.csv
+	cmp experiments/results/third/refinement.csv build/third/refinement.csv
 
 .PHONY: verify
 verify:

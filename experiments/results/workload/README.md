@@ -4,12 +4,14 @@
 
 后来用 `18631a4` 的干净副本逐字节复现这两份表，并增加[双目标报告](comparison.md)和[原始比较数据](comparison.csv)。此时表中记录用于开发，另换[第二轮参数](../confirm/README.md)复验。两批比较表的列说明见后者。
 
+修改候选选择和追加删除后，`8a09d67` 又一次按字节复现前三张表，另加 [refinement.csv](refinement.csv)。这张表保存现版与初版可能不同的记录。[三批汇总](../refinements.md)和[新列定义](../third/README.md)适用于当前命令行与网页的双目标模式。
+
 在项目根目录运行，生成的副本全在 `build/`。
 
 ```sh
-make workload-audit      # 用 Python 重查两批表格，重算汇总并比较
+make workload-audit      # 用 Python 重查三批表格，重算汇总并比较
 make workloads-sample    # 另用 JS 核对访问顺序，79 条输入重做全流程
-make workloads           # 12,284 条，重做全流程后逐字节核对三份 CSV
+make workloads           # 12,284 条，重做全流程后逐字节核对四份 CSV
 ```
 
 [汇总与限制](summary.md) 统计所有组别中的反例，也列出按页名相等模式去重的结果。`workload-audit` 只查表内一致性。`workloads` 还重新运行数组算法、核对曲线、回放原位证据并检查单删声明。`--sample` 从序号 0 开始，每隔 157 个取一条，模式代表只在抽样中选取。二者都不穷举长记录的子序列。

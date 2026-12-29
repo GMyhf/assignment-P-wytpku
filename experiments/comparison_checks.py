@@ -58,6 +58,7 @@ def replay(case, f, g, row):
         actual = run(row[label+"Positions"],pinned)
         expected = tuple(row[label+k] for k in ("Page","S","B","E","T"))
         require(actual == (row[label+"Small"],row[label+"Large"],expected), key)
+    return pages, target
 
 
 def check_costs(f, g, r, key):
