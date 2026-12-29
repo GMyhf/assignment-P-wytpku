@@ -1,0 +1,12 @@
+{
+  "name": "cachescope",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Find and replay FIFO page-fault anomalies in an offline trace.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "demo": "node cli.mjs examples/classic.txt --steps"
+  }
+}

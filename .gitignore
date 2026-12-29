@@ -1,0 +1,9 @@
+.DS_Store
+build/
+coverage/
+node_modules/
+*.log
+*.profraw
+*.dSYM/
+__pycache__/
+.venv/

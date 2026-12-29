@@ -1,0 +1,15 @@
+# CacheScope
+
+给 FIFO 多一个页框，怎么反而多缺一次页？输入非负整数页号，比较冷启动、等长页、全相联 FIFO 在不同容量下的总缺页数。命中不改变队列顺序。队列从旧到新显示，Δ 等于大容量累计缺页减去小容量累计缺页。
+
+在本目录用 Node.js 20 或更高版本运行，无须安装第三方模块。
+
+```sh
+node cli.mjs examples/classic.txt --steps
+node cli.mjs examples/tie.txt --pair 3 4
+node --test tests/*.test.mjs
+```
+
+经典样例的 3、4 框缺页数为 9、10。第 5 步命中结果第一次不同，第 8 步第一次只有 4 框缺页，第 12 步其累计缺页第一次更多。追加页 2 会打平，说明正差前缀不足以判断整条记录。
+
+经典现象及序列见 [Bélády 等的论文条目](https://research.ibm.com/publications/an-anomaly-in-space-time-characteristics-of-certain-programs-running-in-a-paging-machine) 和 [Fornai 与 Iványi 第 2 节](https://arxiv.org/pdf/1003.1336#page=3)。实现和测试由 OpenAI Codex 按学生给出的任务与课程要求生成及执行，学生复核待完成。
