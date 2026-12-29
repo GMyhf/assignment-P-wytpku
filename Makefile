@@ -38,6 +38,11 @@ build/catalog: experiments/catalog.cpp experiments/subset.hpp
 check-catalog: build/catalog
 	node experiments/check-catalog.mjs
 
+.PHONY: challenge
+challenge:
+	node experiments/challenge.mjs --check
+	node --test tests/challenge.test.mjs
+
 .PHONY: matrix
 build/matmul: experiments/matmul.cpp
 	mkdir -p build

@@ -1,6 +1,7 @@
 // A targeted stress test, not a frequency estimate. Every retained input
 // contains a known optimum and defeats the initial greedy reducer.
 import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { analyze } from '../src/analyze.mjs';
 import { constructExample } from '../src/bounds.mjs';
 import { MAX_SEARCH_LIMIT } from '../src/search.mjs';
@@ -46,6 +47,7 @@ function audit(result, pages, optimum) {
 
 const rows = ['a,b,family,attempts,positive,selected,defaultSolved,extendedSolved'];
 const cases = ['a,b,family,trial,n,optimum,greedy,defaultLength,extendedLength,operations'];
+const failures = ['a,b,family,trial,optimum,extendedLength,pages'];
 for (const [a,b] of pairs) {
   const base = constructExample(a, b);
   for (const family of ['immediate', 'delayed']) {
@@ -67,9 +69,7 @@ for (const [a,b] of pairs) {
       else {
         const retry = analyze(text, { ...options, search: MAX_SEARCH_LIMIT });
         more = audit(retry, x, base.length);
-        if (process.argv.includes('--failures')) {
-          console.error([a,b,family,tries,base.length,more,x.join(' ')].join(','));
-        }
+        failures.push([a,b,family,tries,base.length,more,x.join(' ')].join(','));
       }
       if (more === base.length) ++extended;
       cases.push([a,b,family,tries,x.length,base.length,search.upper,length,more,
@@ -78,4 +78,15 @@ for (const [a,b] of pairs) {
     rows.push([a,b,family,tries,positive,selected,solved,extended].join(','));
   }
 }
-console.log((process.argv.includes('--cases') ? cases : rows).join('\n'));
+if (process.argv.includes('--check')) {
+  mkdirSync('build', { recursive: true });
+  for (const [name, lines] of [['challenge',rows],['challenge-cases',cases],['challenge-failures',failures]]) {
+    const text = lines.join('\n') + '\n';
+    writeFileSync(`build/${name}.csv`,text);
+    assert.ok(text === readFileSync(`experiments/results/${name}.csv`,'utf8'), `${name}.csv differs`);
+  }
+  console.log(`Checked ${cases.length-1} targeted cases, ${failures.length-1} default cutoffs.`);
+} else {
+  console.log((process.argv.includes('--cases') ? cases : rows).join('\n'));
+  if (process.argv.includes('--failures')) console.error(failures.join('\n'));
+}
