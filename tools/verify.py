@@ -6,11 +6,18 @@ All positions in the input document count from one.
 """
 import argparse
 from collections import OrderedDict
-from itertools import combinations, groupby
+from itertools import groupby
 import json
 from pathlib import Path
 import re
 import sys
+
+if __package__:
+    from .replay_check import (EXHAUSTIVE_LIMIT, accepts, check_lengths, details,
+                               exhaustive, misses, original_event)
+else:  # python3 tools/verify.py
+    from replay_check import (EXHAUSTIVE_LIMIT, accepts, check_lengths, details,
+                               exhaustive, misses, original_event)
 
 
 def require(condition, message):
@@ -30,81 +37,35 @@ def integer(x, low, high, name):
 
 
 def read_input(path):
-    text = path.read_text(encoding="utf-8").replace("\ufeff", " ").replace("，", ",")
+    with path.open(encoding="utf-8", newline="") as stream:
+        text = stream.read(2_000_001)
+    require(len(text) <= 2_000_000, "原文件超过 2000000 个字符")
+    # Python str.split also accepts NEXT LINE and four ASCII control
+    # characters that ECMAScript does not classify as whitespace.
+    require(not re.search("[\x1c-\x1f\x85]", text), "原文件分隔符无效")
+    text = text.replace("\ufeff", " ").replace("，", ",")
     require(all(group.strip() for group in text.split(",")), "原文件含空字段")
     words = text.replace(",", " ").split()
+    require(1 <= len(words) <= 100_000, "原文件应有 1 至 100000 项")
     require(all(re.fullmatch("[0-9]+", w) for w in words), "原文件应仅含十进制页号")
-    return [int(w.lstrip("0") or "0") for w in words]
+    digits = [w.lstrip("0") or "0" for w in words]
+    require(all(len(w) <= 10 and int(w) <= 4_294_967_295 for w in digits), "原文件页号越界")
+    return [int(w) for w in digits]
 
 
-def misses(pages, capacity, lru=False):
-    # Oldest resident first. OrderedDict has an independent move-to-end operation.
-    queue = OrderedDict()
-    count = 0
-    for p in pages:
-        if p in queue:
-            if lru:
-                queue.move_to_end(p)
-        else:
-            count += 1
-            if len(queue) == capacity:
-                queue.popitem(last=False)
-            queue[p] = None
-    return count
+def object_fields(items):
+    """Reject ambiguous reports instead of keeping the last duplicate."""
+    fields = dict(items)
+    require(len(items) == len(fields), "JSON 同一对象中有重复字段")
+    return fields
 
 
-def details(pages, a, b):
-    """Replay two literal lists, recording the actual time of every eviction."""
-    left, right = [], []
-    left_load, right_load, gone = {}, {}, {}
-    available = set()
-    first_split = first_gain = first_cross = None
-    unmatched = crossing = None
-    small = large = gains = losses = matched = 0
-    for t, p in enumerate(pages, 1):
-        x, y = p not in left, p not in right
-        if x != y and first_split is None:
-            first_split = t
-        if x and not y:
-            losses += 1
-            available.add(p)
-        if x and y:
-            available.discard(p)
-        if y and not x:
-            gains += 1
-            if first_gain is None:
-                first_gain = t
-            s, i = left_load[p]
-            u, j = right_load[p]
-            event = dict(page=p, smallLoad=s, largeLoad=u, eviction=gone[p], revisit=t,
-                         smallMisses=small - i, largeMisses=large - j)
-            if p in available:
-                available.remove(p)
-                matched += 1
-            elif unmatched is None:
-                unmatched = event
-            if large + 1 > small and first_cross is None:
-                first_cross, crossing = t, event
-        if x:
-            if len(left) == a:
-                left.pop(0)
-            left.append(p)
-            small += 1
-            left_load[p] = t, small
-        if y:
-            if len(right) == b:
-                gone[right.pop(0)] = t
-            right.append(p)
-            large += 1
-            right_load[p] = t, large
-    why = dict(gains=gains, losses=losses, matched=matched,
-               firstUnmatched=unmatched, crossing=crossing)
-    return dict(firstSplit=first_split, firstGain=first_gain, firstCross=first_cross,
-                explanation=why, delta=large - small), small, large
+def invalid_number(_):
+    raise ValueError("JSON 不接受 NaN 或无穷数")
 
 
-def check_replay(report, pages, a, b, maximum, label):
-    expected, small, large = details(pages, a, b)
+def check_replay(report, pages, a, b, maximum, label, seed=None):
+    expected, small, large = details(pages, a, b, seed)
     expected["lru"] = [misses(pages, k, True) for k in range(1, maximum + 1)]
     for key, value in expected.items():
         same(f"{label}.{key}", report[key], value)
@@ -118,50 +79,6 @@ def selected(pages, positions):
         last = integer(i, last + 1, len(pages), "原下标（必须严格递增）")
         result.append(pages[i - 1])
     return result
-
-
-def original_event(event, positions):
-    if not event:
-        return None
-    fields = ("smallLoad", "largeLoad", "eviction", "revisit")
-    return dict(page=event["page"], **{k: positions[event[k] - 1] for k in fields})
-
-
-def accepts(pages, positions, a, b, target):
-    if not target:
-        return misses(pages, b) > misses(pages, a)
-    if not positions or positions[-1] != target["revisit"]:
-        return False
-    data, _, _ = details(pages, a, b)
-    return (data["firstCross"] == len(pages)
-            and original_event(data["explanation"]["crossing"], positions) == target)
-
-
-def exhaustive(pages, a, b, target=None, positions=None):
-    """Enumerate all index subsets including equal-valued alternatives."""
-    def count(seq, capacity):
-        q, total = [], 0
-        for p in seq:
-            if p not in q:
-                if len(q) == capacity:
-                    del q[0]
-                q.append(p)
-                total += 1
-        return total
-
-    hist = {}
-    for k in range(len(pages) + 1):
-        if not target:
-            n = sum(count(s, b) > count(s, a) for s in combinations(pages, k))
-        else:
-            n = 0
-            for subset in combinations(range(len(pages)), k):
-                seq = [pages[i] for i in subset]
-                if count(seq, b) > count(seq, a):
-                    n += accepts(seq, [positions[i] for i in subset], a, b, target)
-        if n:
-            hist[k] = n
-    return hist
 
 
 def greedy_checks(e, pages, a, b, lower, target):
@@ -179,10 +96,15 @@ def greedy_checks(e, pages, a, b, lower, target):
     singles = integer(stats["singles"], 0, trials, "成功单删数")
     require(blocks + singles + checked <= trials and blocks + singles <= seeded - length,
             "删减次数超出可用试验次数或可删除项数")
+    require(blocks or singles == seeded - length, "没有成功删块却缺少单删记录")
+    require(trials * lower <= used <= trials * (seeded-1), "重放总量与试验次数不符")
+    require(not checked or length > lower, "已达到通用下界却继续单删")
     require(checked * (length - 1) <= used, "单删检查超过重放总量")
     kind = "bound" if length == lower else "single" if checked == length else "partial"
     same("贪心状态", greedy["status"], kind)
     same("删减中断标记", stats["exhausted"], kind == "partial")
+    if kind == "partial":
+        require(limit-used < length-1, "试删余额仍足以检查任一非空删除")
     for i in range(checked):
         trial = kept[:i] + kept[i + 1:]
         at = greedy["positions"]
@@ -288,7 +210,7 @@ def search_checks(search, count, a, b, large, target, lower, initial, upper, flo
 
 
 def verify_single(report, original=None):
-    """Return notes and the independently justified lower bound (or None)."""
+    """Return notes and independent lower and upper bounds (or None)."""
     same("格式版本", report["schema"], "cachescope/1")
     goal = report["goal"]
     require(goal in ("anomaly", "crossing"), "未知的缩减目标")
@@ -309,7 +231,8 @@ def verify_single(report, original=None):
              for j in range(maximum) for i in range(j) if fifo[j] > fifo[i]]
     pairs.sort(key=lambda d: (-d["delta"], d["b"] - d["a"], d["a"]))
     same("所有容量对", report["pairs"], pairs)
-    small, large = check_replay(report, pages, a, b, maximum, "原记录")
+    seed = set()
+    small, large = check_replay(report, pages, a, b, maximum, "原记录", seed)
     # Same theorem as docs/bound.md. Only tiny inputs get a formula-free proof.
     lower = None if b >= 2*a - 1 else max(a + 1, 2*(b - a + 1)) + (b - a + 1) + b + 2
     same("通用下界", report["bound"], lower)
@@ -318,7 +241,7 @@ def verify_single(report, original=None):
     e = report["evidence"]
     if large <= small:
         same("非正差不应附证据", e, None)
-        return notes + ["所选容量对没有总量异常。"], None
+        return notes + ["所选容量对没有总量异常。"], None, None
 
     require(type(e) is dict and lower is not None, "正差必须给出证据和下界")
     indices = range(1, len(pages) + 1)
@@ -334,10 +257,10 @@ def verify_single(report, original=None):
         require(event == target and e["firstCross"] == len(kept), "未保留原记录首次反超事件")
         notes.append("目标为保留首次反超。两次装入、逐出和重访均在原位，后文的最短性仅针对这一目标。")
     greedy, kind, checked = greedy_checks(e, pages, a, b, lower, target)
-    # The CLI's guided seed keeps every prefix reference that missed on
-    # either side. Count small misses and add large-only misses.
-    start, faults, _ = details(pages[:report["firstCross"]], a, b)
-    same("删除起点长度", e["stats"]["seedLength"], faults + start["explanation"]["gains"])
+    # Only the guided greedy phase is confined to this set. An exact
+    # solution may recover a double hit or use a later source position.
+    same("删除起点长度", e["stats"]["seedLength"], len(seed))
+    require(seed.issuperset(e["greedy"]["positions"]), "贪心保留了删除起点之外的原位")
     length = len(kept)
     initial = lower
     if target and target["smallLoad"] > target["largeLoad"]:
@@ -361,7 +284,7 @@ def verify_single(report, original=None):
         require(length == len(greedy), "截断时应保留贪心结果")
         require(search["stop"] in ("budget", "depth"), "截断原因错误")
         if search["stop"] == "depth":
-            require(floor > max(32, lower), "搜索未达到一般深度限制")
+            require(search["limit"] and floor > max(32, lower), "搜索未达到一般深度限制")
         expected = kind
     else:
         same("搜索结束原因", search["stop"], "found" if length < len(greedy) else "closed")
@@ -370,7 +293,7 @@ def verify_single(report, original=None):
     notes.append(f"贪心 {len(greedy)} 项，末轮单删复查 {checked} 项。"
                  f"证据 {length} 项，下标及页号吻合，冷启动 FIFO {left}→{right}。")
 
-    if len(pages) <= 20:
+    if len(pages) <= EXHAUSTIVE_LIMIT:
         counts = exhaustive(pages, a, b, target, indices)
         optimum = min(counts)
         require(floor <= optimum <= length, "报告区间与穷举真值矛盾")
@@ -379,14 +302,23 @@ def verify_single(report, original=None):
         if len(greedy) < len(pages):
             sub = exhaustive(greedy, a, b, target, e["greedy"]["positions"])
             notes.append(f"只在贪心结果中重选，穷举得最短 {min(sub)} 项。")
-        return notes, optimum
+        return notes, optimum, optimum
     if length == lower:
-        return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], lower
+        return notes + ["证据达到通用下界，最短性依赖 docs/bound.md 的证明。"], lower, lower
     if length == initial and overlap is not None:
-        return notes + ["证据达到配对区间下界，最短性依赖 docs/interval.md 的证明。"], initial
+        return notes + ["证据达到配对区间下界，最短性依赖 docs/interval.md 的证明。"], initial, initial
     if length == initial:
-        return notes + ["证据达到给定装入顺序的长度下界，条件最短性依赖 docs/loads.md 的证明。"], initial
-    return notes + ["超过 20 项，未独立验证输入特有的搜索下界或全局最短性。"], initial
+        return notes + ["证据达到给定装入顺序的长度下界，条件最短性依赖 docs/loads.md 的证明。"], initial, initial
+    low, high, runs, tried = check_lengths(pages, a, b, target, initial, length)
+    require(floor <= high, "报告下界超过独立枚举找到的可行解长度")
+    if tried:
+        notes.append(f"从定理下界 {initial} 项起，在 {runs} 个连续段中独立检查了 {tried} 个组合。")
+    if low == high:
+        notes.append(f"结合下界和逐长度枚举，最短为 {low} 项。" +
+                     ("报告中的证据还能缩短。" if high < length else ""))
+    else:
+        notes.append(f"未在额外枚举限额内确认最短，独立核验支持区间 [{low}, {high}]。")
+    return notes, low, high
 
 
 def gap_check(pages, event, a, b, bound):
@@ -452,14 +384,14 @@ def verify_comparison(report, original=None):
     refined = report["schema"] == "cachescope/compare/2"
     free, fixed, comp = (report[key] for key in ("free", "fixed", "comparison"))
     same("第一份目标", free["goal"], "anomaly")
-    free_notes, known_free = verify_single(free, original)
+    free_notes, known_free, upper_free = verify_single(free, original)
     if known_free is None:
         same("非正差不得比较", [fixed, comp], [None, None])
         return free_notes, False
 
     pages, a, b = free["pages"], free["a"], free["b"]
     same("第二份目标", fixed["goal"], "crossing")
-    fixed_notes, known_fixed = verify_single(fixed, pages)
+    fixed_notes, known_fixed, upper_fixed = verify_single(fixed, pages)
     for field in ("maximum", "a", "b"):
         same("同一容量设置", fixed[field], free[field])
     f, c = free["evidence"], fixed["evidence"]
@@ -471,8 +403,7 @@ def verify_comparison(report, original=None):
     same("装入间隔", comp["gap"], gap)
     lf = f["floor"]
     lc = max(lf, c["floor"], gap["lower"] if gap else 0)
-    if len(pages) <= 20:
-        require(lc <= known_fixed, "比较下界与穷举真值矛盾")
+    require(lc <= upper_fixed, "比较下界与已核验的固定解矛盾")
     known_fixed = max(known_fixed, known_free, gap["lower"] if gap else 0)
     attempts = comp["attempts"]
     require(type(attempts) is list and len(attempts) <= 5, "额外候选数错误")
@@ -545,6 +476,8 @@ def verify_comparison(report, original=None):
             used = integer(item["references"], 0, replay_limit, "额外试删重放量")
             spent += used
             require(len(pos) == end or used >= len(pos), "额外试删重放量不足")
+            if method == "single":
+                require(used >= sum(range(len(pos), end)), "额外逐项试删重放量不足")
             if len(pos) == end and replay_limit >= end-1:
                 # A block probe can cost less than end-1 and still leave
                 # too little budget to try the next block.
@@ -589,11 +522,15 @@ def verify_comparison(report, original=None):
     shortest = known_free == uf and known_fixed == uc
     if shortest:
         notes.append(f"两种最短长度均已核实，保留原反超恰好多 {uc-uf} 项。")
-    elif len(pages) <= 20:
-        notes.append(f"穷举可知应多留 {known_fixed-known_free} 项。报告中至少一份证据还可缩短。")
     else:
-        low, high = max(0, known_fixed-uf), uc-known_free
-        notes.append(f"独立核验支持多留 [{low}, {high}] 项，未确认两份解都最短。")
+        uf = min(uf, upper_free, upper_fixed)
+        uc = min(uc, upper_fixed)
+        if known_free == uf and known_fixed == uc:
+            how = "穷举" if len(pages) <= EXHAUSTIVE_LIMIT else "独立核验"
+            notes.append(f"{how}可知应多留 {uc-uf} 项。报告中至少一份证据还可缩短。")
+        else:
+            low, high = max(0, known_fixed-uf), uc-known_free
+            notes.append(f"独立核验支持多留 [{low}, {high}] 项，未确认两份解都最短。")
     return notes, shortest
 
 
@@ -601,7 +538,7 @@ def verify(report, original=None):
     """A comparison passes --require-shortest only if BOTH optima are verified."""
     if report["schema"] in ("cachescope/compare/1", "cachescope/compare/2"):
         return verify_comparison(report, original)
-    notes, bound = verify_single(report, original)
+    notes, bound, _ = verify_single(report, original)
     return notes, bound is not None and len(report["evidence"]["positions"]) == bound
 
 
@@ -614,7 +551,8 @@ def main():
     try:
         content = sys.stdin.read() if args.report == "-" else Path(args.report).read_text(encoding="utf-8")
         original = read_input(args.input) if args.input else None
-        notes, optimal = verify(json.loads(content), original)
+        data = json.loads(content, object_pairs_hook=object_fields, parse_constant=invalid_number)
+        notes, optimal = verify(data, original)
         print("已比对原文件。" if args.input else "仅核对 JSON 内嵌记录，未提供原文件。")
         print(*notes, sep="\n")
         if args.require_shortest and not optimal:

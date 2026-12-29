@@ -151,6 +151,11 @@ verify:
 	python3 -m unittest discover -s tests -p 'verify_test.py' -v
 	node cli.mjs examples/restore.txt --json | python3 tools/verify.py - --input examples/restore.txt --require-shortest
 
+.PHONY: verify-repeats
+verify-repeats: build/catalog
+	python3 experiments/repetitions.py > build/repetitions.csv
+	cmp experiments/results/repetitions.csv build/repetitions.csv
+
 .PHONY: page check-page
 page:
 	node tools/pack.mjs

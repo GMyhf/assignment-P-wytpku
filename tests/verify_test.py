@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from tools.verify import read_input, verify
+from tools.replay_check import check_lengths
 
 
 def report(example, *args):
@@ -14,7 +16,78 @@ def report(example, *args):
     return json.loads(subprocess.check_output(cmd, encoding="utf8"))
 
 
+def repeated(example, *args):
+    pages = Path(f"examples/{example}.txt").read_text(encoding="utf8").split()
+    raw = " ".join(p for p in pages for _ in range(2))
+    cmd = ["node", "cli.mjs", "-", "--json", *map(str, args)]
+    return json.loads(subprocess.check_output(cmd, input=raw, text=True))
+
+
 class CertificateChecks(unittest.TestCase):
+    def test_guided_subsequence_and_probe_costs(self):
+        data = repeated("classic")
+        self.assertTrue(verify(data)[1])
+        # Same page, same replay, but the second position was not in
+        # the initial set of prefix misses. The greedy phase cannot use it.
+        data["evidence"]["positions"][0] = 2
+        data["evidence"]["greedy"]["positions"][0] = 2
+        with self.assertRaisesRegex(ValueError, "删除起点之外"):
+            verify(data)
+        for params, change, why in [
+                (["classic"], {"references": 100}, "重放总量"),
+                (["restore", "--limit", 0, "--search", 0], {"limit": 2_000_000}, "试删余额"),
+                (["restore"], {"references": 200}, "重放总量")]:
+            with self.subTest(params=params):
+                data = repeated(*params)
+                data["evidence"]["stats"].update(change)
+                with self.assertRaisesRegex(ValueError, why):
+                    verify(data)
+
+    def test_longer_than_twenty(self):
+        # A false claim about 32 positions used to pass the structural
+        # review, even though --require-shortest returned unconfirmed.
+        data = repeated("restore", "--search", 0)
+        notes, proved = verify(data)
+        self.assertFalse(proved)
+        self.assertIn("最短为 12 项", notes[-1])
+        e = data["evidence"]
+        e["floor"], e["status"] = 15, "exact"
+        e["search"].update(stop="closed", limit=250000, indexed=16, regions=1,
+                           states=12233, plans=68, bindings=6341)
+        with self.assertRaisesRegex(ValueError, "独立枚举"):
+            verify(data)
+        d = repeated("crossing", "--compare")
+        notes, proved = verify(d)
+        self.assertTrue(proved)
+        self.assertIn("恰好多 3 项", notes[-1])
+        self.assertIn("18 个连续段", " ".join(notes))
+        self.assertIn("最短为 15 项", " ".join(notes))
+        d = repeated("crossing", "--compare", "--search", 0)
+        notes, proved = verify(d)
+        self.assertFalse(proved)
+        self.assertIn("独立核验可知应多留 3 项", notes[-1])
+
+    def test_whole_length_cutoff(self):
+        # 18 runs, three pinned items. At k=12 there are C(15,9)=5005
+        # choices. Running one unit short must not exclude that layer.
+        d = repeated("crossing", "--keep-crossing")
+        args = d["pages"], 3, 4, d["evidence"]["event"], 12, 15
+        self.assertEqual(check_lengths(*args, limit=12*5005-1), (12, 15, 18, 0))
+        self.assertEqual(check_lengths(*args, limit=12*5005), (13, 15, 18, 5005))
+        self.assertEqual(check_lengths(*args), (15, 15, 18, 5005+3003+1365))
+
+    def test_twenty_run_limit(self):
+        # Row 4977 of the repetition audit. A 2,000,000-item cutoff
+        # finished length 12 but did not cover all 20-run inputs.
+        pages = [ord(p) for p in "abcdaefaghafcfadicib" for _ in range(2)]
+        self.assertEqual(check_lengths(pages, 3, 4, None, 12, 17, 2_000_000),
+                         (13, 17, 20, 125970))
+        self.assertEqual(check_lengths(pages, 3, 4, None, 12, 17), (17, 17, 20, 262599))
+        # Appending three distinct new pages preserves the true minimum.
+        # The verifier cannot afford the first layer and must say so.
+        self.assertEqual(check_lengths(pages + [1, 2, 3], 3, 4, None, 12, 17),
+                         (12, 17, 23, 0))
+
     def test_evidence_grades(self):
         for example in ["classic", "restore", "trap", "two-turns"]:
             data = report(example)
@@ -71,12 +144,25 @@ class CertificateChecks(unittest.TestCase):
 
     def test_process_exit_status(self):
         cmd = [sys.executable, "tools/verify.py", "-", "--require-shortest"]
-        for source, code in [("{}", 1), ("[", 1), (json.dumps(report("tie")), 2),
+        base = json.dumps(report("classic"))
+        for source, code in [("{}", 1), ("[", 1), ('{"length":0,'+base[1:], 1),
+                             ('{"extra":NaN,'+base[1:], 1), (json.dumps(report("tie")), 2),
                              (json.dumps(report("restore")), 0)]:
             with self.subTest(code=code):
                 task = subprocess.run(cmd, input=source, capture_output=True, text=True)
                 self.assertEqual(task.returncode, code, task.stderr)
                 self.assertNotIn("Traceback", task.stderr)
+
+    def test_original_syntax(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "input.txt"
+            file.write_bytes(("\ufeff0\r\n，" + "0"*5000 + "1\u2002 4294967295").encode())
+            self.assertEqual(read_input(file), [0, 1, 4294967295])
+            for bad in ["0\x851", "1\x1c0", "1,，2", "1，", "-1", "1e1", "4294967296",
+                        "0" * 2_000_001, "1 " * 100_001]:
+                file.write_bytes(bad.encode())
+                with self.assertRaises(ValueError):
+                    read_input(file)
 
     def test_pinned_events_and_unchanged_total(self):
         d = report("crossing", "--keep-crossing")
