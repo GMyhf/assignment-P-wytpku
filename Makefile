@@ -19,3 +19,11 @@ bounds: build/bounds
 	diff -u experiments/results/bfs.csv build/bfs.csv
 	diff -u experiments/results/priority.csv build/priority.csv
 	node --test tests/bounds.test.mjs
+
+build/catalog: experiments/catalog.cpp experiments/subset.hpp
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) experiments/catalog.cpp -o $@
+
+.PHONY: check-catalog
+check-catalog: build/catalog
+	node experiments/check-catalog.mjs
