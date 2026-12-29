@@ -108,3 +108,14 @@ test('large pairs can search the tight layer above the general depth cap', () =>
     assert.ok(e.search.states > 0);
   }
 });
+
+test('larger search budget closes a genuine one-step uncertainty gap', () => {
+  const opts = { maximum: 70, pair: [48, 70] };
+  const normal = analyze(input('budget'), opts).evidence;
+  assert.deepEqual([normal.status, normal.floor, normal.positions.length], ['single',144,145]);
+  assert.equal(normal.search.stop, 'budget');
+  const extra = analyze(input('budget'), { ...opts, search: MAX_SEARCH_LIMIT }).evidence;
+  assert.equal(extra.status, 'bound');
+  assert.equal(extra.positions.length, 144);
+  assert.equal(extra.delta, 1);
+});
