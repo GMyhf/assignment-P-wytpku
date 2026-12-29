@@ -1071,6 +1071,21 @@ class Fifo {
     this.present[id] = 1;
     return evicted;
   }
+
+  // Backtracking only. Undo exactly the most recent access, using its
+  // return value. Newer accesses must already have been undone.
+  undo(id, evicted) {
+    if (evicted === HIT) return;
+    --this.misses;
+    this.present[id] = 0;
+    if (evicted === FREE) {
+      --this.size; // partial ring, head is still zero
+    } else {
+      if (!this.head) this.head = this.ring.length;
+      this.ring[--this.head] = evicted;
+      this.present[evicted] = 1;
+    }
+  }
 }
 
 function fifoFaults(trace, capacity) {
@@ -2174,6 +2189,100 @@ function intervalFloor(ids, length, a, b, known) {
 return { intervalFloor };
 })();
 
+modules['src/direct.mjs'] = (() => {
+const { Fifo, HIT } = modules['src/fifo.mjs'];
+
+// A safety limit on the size of one complete tree, not extra budget.
+// Only the choice of solver depends on this estimate. See docs/direct.md.
+const DIRECT_LIMIT = 65_536;
+const MAX_DIRECT_DEPTH = 512;
+
+// In n positions there are C(n-k+j,j) increasing prefixes of length j
+// leaving enough room for k items. Sum over j=1..k: C(n+1,k)-1.
+function smallTree(ranges, k) {
+  if (k > MAX_DIRECT_DEPTH) return false;
+  let size = 0;
+  for (const { start, end } of ranges) {
+    const n = end-start;
+    if (n < k) continue;
+    let ways = 1;
+    const count = Math.min(k,n+1-k);
+    for (let i = 1; i <= count; ++i) {
+      ways = ways * (n+2-i) / i;
+      if (size + ways - 1 > DIRECT_LIMIT) return false;
+    }
+    size += ways-1;
+  }
+  return size > 0;
+}
+
+// Fixed searches use an uncompressed prefix. In addition to requiring
+// all four steps, keep x resident on each side up to its stated endpoint.
+function pins(target, ids) {
+  if (!target) return null;
+  const s = target.smallLoad-1, b = target.largeLoad-1;
+  const e = target.eviction-1, t = target.revisit-1;
+  const x = ids[t];
+  return {
+    required: [Math.min(s,b),Math.max(s,b),e,t],
+    last: t,
+    accepts(i, left, right) {
+      if ((i === s && left === HIT) || (i === b && right === HIT)) return false;
+      if (i > s && left === x) return false;
+      if (i > b && (right === x) !== (i === e)) return false;
+      return !(i > e && i < t && ids[i] === x);
+    },
+  };
+}
+
+// Enumerate actual input positions instead of abstract FIFO actions.
+// Every branch performs and then undoes one access in each queue.
+// Stop on success or a cutoff. A cutoff never rules out this length.
+function selectPositions(index, a, b, k, target, meter) {
+  const { ids, previous, original, occurrences, ranges } = index;
+  const small = new Fifo(a,occurrences.length), large = new Fifo(b,occurrences.length);
+  const lock = pins(target,ids);
+  const path = new Uint32Array(k);
+
+  function walk(j, start, end) {
+    let last = end - (k-j);
+    if (lock) {
+      // Find the next compulsory step BEFORE jumping to the last one.
+      for (const q of lock.required) {
+        if (q >= start) {
+          last = Math.min(last,q);
+          break;
+        }
+      }
+      if (j === k-1) start = lock.last;
+    }
+    for (let i = start; i <= last; ++i) {
+      if (!meter.tick('states')) return false;
+      ++meter.direct;
+      if (!lock && previous[i] >= start) continue; // same page, less suffix
+      const page = ids[i];
+      if (small.present[page] && large.present[page]) continue;
+      const left = small.access(page), right = large.access(page);
+      const delta = large.misses - small.misses;
+      const remaining = k-j-1;
+      const valid = delta + remaining > 0 && (!lock || lock.accepts(i,left,right));
+      path[j] = original[i];
+      const found = valid && (!remaining || (delta <= 0 && walk(j+1,i+1,end)));
+      small.undo(page,left);
+      large.undo(page,right);
+      if (found || meter.stopped) return found;
+    }
+    return false;
+  }
+  for (const { start, end } of ranges) {
+    if (end-start >= k && walk(0,start,end)) return path;
+    if (meter.stopped) break;
+  }
+  return null;
+}
+return { DIRECT_LIMIT, MAX_DIRECT_DEPTH, smallTree, selectPositions };
+})();
+
 modules['src/search.mjs'] = (() => {
 const { embed } = modules['src/bind.mjs'];
 const { indexTrace } = modules['src/scope.mjs'];
@@ -2182,6 +2291,7 @@ const { crossingWindow } = modules['src/crossing.mjs'];
 const { minimumForEvent } = modules['src/bounds.mjs'];
 const { tryRevisits } = modules['src/anchor.mjs'];
 const { intervalFloor } = modules['src/interval.mjs'];
+const { smallTree, selectPositions } = modules['src/direct.mjs'];
 
 const DEFAULT_SEARCH_LIMIT = 250_000;
 const MAX_SEARCH_LIMIT = 2_000_000;
@@ -2192,7 +2302,7 @@ function searchMeter(limit) {
     throw new RangeError(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
   }
   return {
-    limit, states: 0, bindings: 0, plans: 0, anchors: 0, stopped: null,
+    limit, states: 0, bindings: 0, plans: 0, anchors: 0, direct: 0, stopped: null,
     tick(type) {
       if (this.states + this.bindings >= this.limit) {
         this.stopped = 'budget';
@@ -2225,10 +2335,22 @@ function improve(log, candidate, meter, target = null) {
   const anchored = long && !intervals ? tryRevisits(log,target,meter,lower) : null;
   const anchorOps = meter.bindings;
   if (anchored) meter.stopped = 'found';
+  else if (upper > lower && !meter.limit) meter.stopped = 'budget';
   let positions = anchored ?? candidate.positions;
   let floor = lower;
   while (floor < upper && !meter.stopped) {
-    if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
+    // At small theoretical minima the restricted action order is cheap.
+    // Otherwise, prefer a small concrete tree over a large symbolic one.
+    const tight = floor === candidate.floor;
+    if (index && (!tight || floor > MAX_GENERAL_DEPTH) && smallTree(index.ranges,floor)) {
+      const found = selectPositions(index,a,b,floor,target,meter);
+      if (found) {
+        positions = found;
+        meter.stopped = 'found';
+      } else if (!meter.stopped) ++floor;
+      continue;
+    }
+    if (floor > MAX_GENERAL_DEPTH && !tight) {
       meter.stopped = 'depth';
       break;
     }
@@ -2246,7 +2368,7 @@ function improve(log, candidate, meter, target = null) {
 
   const search = {
     lower, upper, eventLower, overlap: intervals?.overlap ?? null,
-    limit: meter.limit, states: meter.states,
+    limit: meter.limit, states: meter.states, direct: meter.direct,
     anchors: meter.anchors, anchorOps,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
@@ -2563,7 +2685,8 @@ function* formatResult(result, steps = false) {
     yield `贪心保留 ${search.upper} 项，删减试验 ${stats.trials} 次，重放 ${stats.references}/${stats.limit} 项。`;
     const route = search.anchors
       ? `从 ${search.anchors} 次重访尝试重建（${search.anchorOps} 次操作），` : '';
-    yield `搜索${route}尝试 ${search.plans} 个抽象动作序列，合计 ${search.states + search.bindings}/${search.limit} 次操作。`;
+    const direct = search.direct ? `原位回溯 ${search.direct} 次，` : '';
+    yield `搜索${route}${direct}尝试 ${search.plans} 个抽象动作序列，合计 ${search.states + search.bindings}/${search.limit} 次操作。`;
     if (search.stop === 'budget' || search.stop === 'depth') {
       const cause = search.stop === 'budget' ? '操作预算' : '深度上限';
       yield `搜索达到${cause}。当前目标下的最短长度仍在 [${floor}, ${pages.length}] 内。`;
@@ -3446,7 +3569,7 @@ function statusLine(r, visit) {
     box.append(node('p','','回到全记录搜索时，可以一次跳过多项。单独删除其中一项的结果不能预测联合删除的结果。'));
   } else if (e.search.stop === 'budget' || e.search.stop === 'depth') {
     box.append(node('p','',`最短长度区间为 [${e.floor}, ${number(e.positions.length)}]。` +
-      (e.search.stop === 'budget' ? '可在分析按钮旁增大搜索操作上限再试。' : '一般搜索深度上限为 32，取等层另行处理。')));
+      (e.search.stop === 'budget' ? '可在分析按钮旁增大搜索操作上限再试。' : '一般动作搜索最多 32 步。下界取等或原位组合较少时可继续。')));
   }
   return box;
 }
@@ -3608,7 +3731,7 @@ function extra(r) {
     const paths = h.indexed ? `在 ${number(h.indexed)} 项中检索，尝试 ${number(h.plans)} 种完整动作。` : '';
     more.append(node('p','',`删减阶段从 ${number(s.seedLength)} 项起步，尝试 ${number(s.trials)} 次，总计重放 ${number(s.references)} / ${number(s.limit)} 项。末轮在贪心结果上单删复查 ${s.checked} 项。`),
       node('p','',rebuild + paths +
-        `搜索共访问 ${number(h.states)} 个抽象节点，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
+        `搜索访问 ${number(h.states-h.direct)} 个抽象节点，原位回溯 ${number(h.direct)} 次，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
   }
   return more;
 }

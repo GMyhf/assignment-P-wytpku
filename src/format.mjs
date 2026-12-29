@@ -117,7 +117,8 @@ export function* formatResult(result, steps = false) {
     yield `贪心保留 ${search.upper} 项，删减试验 ${stats.trials} 次，重放 ${stats.references}/${stats.limit} 项。`;
     const route = search.anchors
       ? `从 ${search.anchors} 次重访尝试重建（${search.anchorOps} 次操作），` : '';
-    yield `搜索${route}尝试 ${search.plans} 个抽象动作序列，合计 ${search.states + search.bindings}/${search.limit} 次操作。`;
+    const direct = search.direct ? `原位回溯 ${search.direct} 次，` : '';
+    yield `搜索${route}${direct}尝试 ${search.plans} 个抽象动作序列，合计 ${search.states + search.bindings}/${search.limit} 次操作。`;
     if (search.stop === 'budget' || search.stop === 'depth') {
       const cause = search.stop === 'budget' ? '操作预算' : '深度上限';
       yield `搜索达到${cause}。当前目标下的最短长度仍在 [${floor}, ${pages.length}] 内。`;

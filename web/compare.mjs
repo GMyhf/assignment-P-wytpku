@@ -45,7 +45,7 @@ function statusLine(r, visit) {
     box.append(node('p','','回到全记录搜索时，可以一次跳过多项。单独删除其中一项的结果不能预测联合删除的结果。'));
   } else if (e.search.stop === 'budget' || e.search.stop === 'depth') {
     box.append(node('p','',`最短长度区间为 [${e.floor}, ${number(e.positions.length)}]。` +
-      (e.search.stop === 'budget' ? '可在分析按钮旁增大搜索操作上限再试。' : '一般搜索深度上限为 32，取等层另行处理。')));
+      (e.search.stop === 'budget' ? '可在分析按钮旁增大搜索操作上限再试。' : '一般动作搜索最多 32 步。下界取等或原位组合较少时可继续。')));
   }
   return box;
 }
@@ -207,7 +207,7 @@ function extra(r) {
     const paths = h.indexed ? `在 ${number(h.indexed)} 项中检索，尝试 ${number(h.plans)} 种完整动作。` : '';
     more.append(node('p','',`删减阶段从 ${number(s.seedLength)} 项起步，尝试 ${number(s.trials)} 次，总计重放 ${number(s.references)} / ${number(s.limit)} 项。末轮在贪心结果上单删复查 ${s.checked} 项。`),
       node('p','',rebuild + paths +
-        `搜索共访问 ${number(h.states)} 个抽象节点，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
+        `搜索访问 ${number(h.states-h.direct)} 个抽象节点，原位回溯 ${number(h.direct)} 次，匹配检查 ${number(h.bindings)} 次，合计 ${number(h.states+h.bindings)} / ${number(h.limit)} 次。原记录扫描和最终复核另算。`));
   }
   return more;
 }

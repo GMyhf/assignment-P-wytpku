@@ -247,16 +247,17 @@ def overlap_check(pages, a, b, initial):
     return lo if lo < threshold else None
 
 
-def search_checks(search, count, a, b, large, target, initial, upper, floor, length):
+def search_checks(search, count, a, b, large, target, lower, initial, upper, floor, length):
     """Check necessary accounting identities, without repeating the search."""
     same("搜索区间", [search["lower"], search["upper"]], [initial, upper])
     require(length <= upper, "证据比初始上界更长")
     budget = integer(search["limit"], 0, 2_000_000, "搜索预算")
     states = integer(search["states"], 0, budget, "展开次数")
+    direct = integer(search["direct"], 0, states, "原位回溯次数")
     bindings = integer(search["bindings"], 0, budget - states, "匹配次数")
     anchors = integer(search["anchors"], 0, min(budget // 4, large), "重访尝试次数")
     rebuild = integer(search["anchorOps"], anchors, min(bindings, budget // 4), "重访重建操作数")
-    plans = integer(search["plans"], 0, states, "完整动作序列数")
+    plans = integer(search["plans"], 0, states - direct, "完整动作序列数")
     indexed = integer(search["indexed"], 0, count, "保留检索长度")
     regions = integer(search["regions"], 0, indexed, "区段数")
     if upper == initial or not budget:
@@ -274,11 +275,14 @@ def search_checks(search, count, a, b, large, target, initial, upper, floor, len
             require(anchors == 1 and permitted, "固定事件重访错误")
     require(floor - initial <= states, "排除的长度多于展开次数")
     require(plans or bindings == rebuild, "无完整动作序列却有额外匹配次数")
+    if direct:
+        require(floor > lower or floor > 32, "小规模通用取等层不会进行原位回溯")
     if length < upper:
         if not states:
             require(anchors and length == initial, "搜索未提供达到下界的重建结果")
         else:
-            require(plans and bindings > rebuild, "搜索未提供可行的匹配记录")
+            require((plans and bindings > rebuild) or direct >= length,
+                    "搜索未提供可行的匹配记录")
     if search["stop"] == "budget":
         require(states + bindings == budget, "搜索预算未耗尽")
 
@@ -346,7 +350,7 @@ def verify(report, original=None):
         require(search["anchors"] == 0, "区间提高下界时不应尝试原重建")
         notes.append(f"用差分数组和二分复算配对区间最大公共长度 {overlap}，下界提高到 {initial} 项。")
     floor = integer(e["floor"], initial, length, "当前下界")
-    search_checks(search, len(pages), a, b, large, target, initial, len(greedy), floor, length)
+    search_checks(search, len(pages), a, b, large, target, lower, initial, len(greedy), floor, length)
     if length == len(greedy):
         same("同长时保留贪心位置", e["positions"], e["greedy"]["positions"])
     if floor < length:

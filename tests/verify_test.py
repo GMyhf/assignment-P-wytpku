@@ -162,6 +162,22 @@ class CertificateChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "配对区间"):
                     verify(d)
 
+    def test_direct_search(self):
+        word = "abcdefaghciajcdgcei"
+        text = " ".join(str(ord(p)-97) for p in word)
+        cmd = ["node", "cli.mjs", "-", "--json", "--pair", "5", "6", "--limit", "0"]
+        d = json.loads(subprocess.check_output(cmd, input=text, text=True))
+        search = d["evidence"]["search"]
+        self.assertEqual(search["stop"], "found")
+        self.assertEqual(search["direct"], search["states"])
+        self.assertEqual(search["plans"], 0)
+        self.assertTrue(verify(d)[1])
+        for patch in ({"direct": 0}, {"direct": search["states"]+1}, {"plans": 1}):
+            x = copy.deepcopy(d)
+            x["evidence"]["search"].update(patch)
+            with self.assertRaises(ValueError):
+                verify(x)
+
 
 if __name__ == "__main__":
     unittest.main()

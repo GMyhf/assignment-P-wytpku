@@ -36,6 +36,21 @@ export class Fifo {
     this.present[id] = 1;
     return evicted;
   }
+
+  // Backtracking only. Undo exactly the most recent access, using its
+  // return value. Newer accesses must already have been undone.
+  undo(id, evicted) {
+    if (evicted === HIT) return;
+    --this.misses;
+    this.present[id] = 0;
+    if (evicted === FREE) {
+      --this.size; // partial ring, head is still zero
+    } else {
+      if (!this.head) this.head = this.ring.length;
+      this.ring[--this.head] = evicted;
+      this.present[evicted] = 1;
+    }
+  }
 }
 
 export function fifoFaults(trace, capacity) {

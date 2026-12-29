@@ -5,6 +5,7 @@ import { crossingWindow } from './crossing.mjs';
 import { minimumForEvent } from './bounds.mjs';
 import { tryRevisits } from './anchor.mjs';
 import { intervalFloor } from './interval.mjs';
+import { smallTree, selectPositions } from './direct.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
@@ -15,7 +16,7 @@ export function searchMeter(limit) {
     throw new RangeError(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
   }
   return {
-    limit, states: 0, bindings: 0, plans: 0, anchors: 0, stopped: null,
+    limit, states: 0, bindings: 0, plans: 0, anchors: 0, direct: 0, stopped: null,
     tick(type) {
       if (this.states + this.bindings >= this.limit) {
         this.stopped = 'budget';
@@ -48,10 +49,22 @@ export function improve(log, candidate, meter, target = null) {
   const anchored = long && !intervals ? tryRevisits(log,target,meter,lower) : null;
   const anchorOps = meter.bindings;
   if (anchored) meter.stopped = 'found';
+  else if (upper > lower && !meter.limit) meter.stopped = 'budget';
   let positions = anchored ?? candidate.positions;
   let floor = lower;
   while (floor < upper && !meter.stopped) {
-    if (floor > MAX_GENERAL_DEPTH && floor > candidate.floor) {
+    // At small theoretical minima the restricted action order is cheap.
+    // Otherwise, prefer a small concrete tree over a large symbolic one.
+    const tight = floor === candidate.floor;
+    if (index && (!tight || floor > MAX_GENERAL_DEPTH) && smallTree(index.ranges,floor)) {
+      const found = selectPositions(index,a,b,floor,target,meter);
+      if (found) {
+        positions = found;
+        meter.stopped = 'found';
+      } else if (!meter.stopped) ++floor;
+      continue;
+    }
+    if (floor > MAX_GENERAL_DEPTH && !tight) {
       meter.stopped = 'depth';
       break;
     }
@@ -69,7 +82,7 @@ export function improve(log, candidate, meter, target = null) {
 
   const search = {
     lower, upper, eventLower, overlap: intervals?.overlap ?? null,
-    limit: meter.limit, states: meter.states,
+    limit: meter.limit, states: meter.states, direct: meter.direct,
     anchors: meter.anchors, anchorOps,
     regions: index?.ranges.length ?? 0,
     indexed: index?.ranges.reduce((n, r) => n + r.end - r.start, 0) ?? 0,
