@@ -122,6 +122,8 @@ workload-audit:
 compare-replay: build/workloads
 	./build/workloads tile-59-14-20 > build/transpose.txt
 	cmp examples/transpose.txt build/transpose.txt
+	./build/workloads row-57-23-15 > build/row.txt
+	cmp examples/row.txt build/row.txt
 	python3 experiments/refinement.py --replay > build/replayed.md
 	diff -u experiments/results/refinements.md build/replayed.md
 

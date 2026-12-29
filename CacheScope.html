@@ -992,7 +992,8 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
       <p>打开“对照删法”，查看逐项删除的结果，或手动组合保留的下标。短记录还能另行遍历全部子集。达到通用下界或搜尽更短层才标记“已证最短”。单删不可约只说明再删任何一项都会失效。</p>
       <h3>换成自己的输入</h3>
       <p>粘贴或导入 UTF-8 纯文本。页号为 0～4294967295 的整数，用空格、换行、英文或中文逗号分隔。最多 100,000 项、2,000,000 个 UTF-16 代码单元，容量范围为 1～128 框。按 Ctrl / ⌘ + Enter 重新分析。</p>
-      <p>自动选择且上限为 8 框时，导入文件会把上限提高到 32 框以检查更多容量。选示例时会恢复示例的容量和预算。“联删”示例将搜索设为 0，以便看清两项一起删的效果。矩阵乘法和分块转置的行列编号从 0 起。转置按 8×8 小块读 59×14 的 A，写入 14×59 的 B，每页 20 个元素。</p>
+      <p>粘贴、编辑或导入自己的记录时，默认在 1～32 框内自动选择。手动指定的容量和预算会一直保留到切换内置示例。内置示例各有预设值。例如“联删”关闭精确搜索，“压力”固定 48→70 框。切回自定义记录时，这些示例专用设置会撤销。</p>
+      <p>矩阵乘法和分块转置的行列编号从 0 起。转置按 8×8 小块读 59×14 的 A，写入 14×59 的 B，每页 20 个元素。</p>
       <p>全部计算在当前设备内完成，不保存历史输入。导出 JSON 含完整数值页号，可用仓库的 <code>python3 tools/verify.py</code> 独立复查。请只分享允许公开的记录。</p>
       <p class="hint">经典样例和现象见 Bélády 等（1969）及 Fornai 与 Iványi（2010）。项目 README 记录来源、模型、证明和 AI 协作范围。</p>
     </div>
@@ -1348,6 +1349,24 @@ const MAX_CHARS = 2_000_000;
 const MAX_CAPACITY = 128;
 const MAX_PAGE = 4_294_967_295;
 
+// Both front ends enforce the decoded length before a textarea can
+// normalize CRLF. Keep a BOM as whitespace, as for pasted input.
+function utf8Reader() {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  let length = 0;
+  return function decode(bytes) {
+    let value;
+    try {
+      value = decoder.decode(bytes, { stream: bytes !== undefined });
+    } catch {
+      throw new SyntaxError('无法解码，请将页号文件保存为 UTF-8 纯文本。');
+    }
+    length += value.length;
+    if (length > MAX_CHARS) throw new RangeError(`文本太长，请缩短至 ${MAX_CHARS} 个字符以内。`);
+    return value;
+  };
+}
+
 function encode(pages) {
   if (!pages.length || pages.length > MAX_LENGTH) {
     throw new RangeError('请提供 1 至 ' + MAX_LENGTH + ' 次访问。');
@@ -1429,7 +1448,7 @@ function subsequence(trace, positions) {
   }
   return { ids, labels: trace.labels, positions };
 }
-return { MAX_LENGTH, MAX_CHARS, MAX_CAPACITY, MAX_PAGE, encode, parseTrace, validateRange, subsequence };
+return { MAX_LENGTH, MAX_CHARS, MAX_CAPACITY, MAX_PAGE, utf8Reader, encode, parseTrace, validateRange, subsequence };
 })();
 
 modules['src/replay.mjs'] = (() => {
@@ -3353,7 +3372,7 @@ function* formatComparison({ free, fixed, comparison }, steps = false) {
   yield extraLabel(final.extra);
   if (gap && gap.lower > fixed.evidence.floor) {
     const why = gap.bridges === null ? '大侧装入无可配对的旧小侧装入' :
-      `可用页种数 ${gap.width}，两段可共用 ${gap.bridges} 种`;
+      `两次装入之间至多有 ${gap.width} 种可用页，另有 ${gap.bridges} 种页在间隔前后都出现`;
     yield `根据装入间隔，${why}，固定目标至少 ${gap.lower} 项（docs/gap.md）。`;
   }
   if (steps) {
@@ -3510,13 +3529,16 @@ return { accessAt, matrixText };
 
 modules['web/form.mjs'] = (() => {
 const { $, show, put, readInt, number } = modules['web/helpers.mjs'];
-const { MAX_CHARS, validateRange } = modules['src/input.mjs'];
+const { MAX_CHARS, utf8Reader, validateRange } = modules['src/input.mjs'];
 const { DEFAULT_REPLAY_LIMIT, MAX_REPLAY_LIMIT } = modules['src/reduce.mjs'];
 const { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT } = modules['src/search.mjs'];
 const { matrixText } = modules['src/matrix.mjs'];
 
 function connectForm({ onSubmit, onEdit }) {
   const samples = JSON.parse($('examples').textContent);
+  // A preset can pin 48→70 or disable search. Only a user selection
+  // should carry those special values over to an unrelated personal log.
+  const edited = new Set();
   let generation = 0;
   let busy = false;
 
@@ -3541,17 +3563,26 @@ function connectForm({ onSubmit, onEdit }) {
     put('error', message);
   }
 
+  function showSettings(open) {
+    show('budgets', open);
+    $('options').setAttribute('aria-expanded', String(open));
+  }
+
+  function budget(id, label, maximum) {
+    const value = readInt(id);
+    if (value >= 0 && value <= maximum) return value;
+    showSettings(true);
+    $(id).focus();
+    $(id).select();
+    throw new Error(`${label}预算应为 0 至 ${maximum} 的整数。`);
+  }
+
   function options() {
     const maximum = readInt('maximum');
     const pair = $('mode').value === 'pair' ? [readInt('small'), readInt('large')] : null;
     validateRange(maximum, pair);
-    const limit = readInt('limit'), search = readInt('search');
-    if (!(limit >= 0 && limit <= MAX_REPLAY_LIMIT)) {
-      throw new Error(`删减预算应为 0 至 ${MAX_REPLAY_LIMIT} 的整数。`);
-    }
-    if (!(search >= 0 && search <= MAX_SEARCH_LIMIT)) {
-      throw new Error(`搜索预算应为 0 至 ${MAX_SEARCH_LIMIT} 的整数。`);
-    }
+    const limit = budget('limit', '删减', MAX_REPLAY_LIMIT);
+    const search = budget('search', '搜索', MAX_SEARCH_LIMIT);
     return { maximum, pair, limit, search, keepCrossing: $('keep').checked };
   }
 
@@ -3581,6 +3612,7 @@ function connectForm({ onSubmit, onEdit }) {
   }
 
   function compare(a, b) {
+    edited.add('pair');
     pairMode([a,b]);
     run();
   }
@@ -3602,15 +3634,24 @@ function connectForm({ onSubmit, onEdit }) {
     $('input-name').title = label;
   }
 
+  function custom(label) {
+    configure('custom', label);
+    if (!edited.has('pair')) pairMode(null);
+    if (!edited.has('maximum') && $('mode').value === 'auto') $('maximum').value = 32;
+    if (!edited.has('search')) $('search').value = DEFAULT_SEARCH_LIMIT;
+  }
+
   function load(name) {
-    configure(name, name === 'transpose' ? '59×14 转置 · 每页 20 元素' : undefined);
-    $('keep').checked = false;
     if (name === 'custom') {
+      custom();
       invalidate();
       $('trace').focus();
       $('trace').select();
       return;
     }
+    edited.clear();
+    configure(name, name === 'transpose' ? '59×14 转置 · 每页 20 元素' : undefined);
+    $('keep').checked = false;
     resetBudgets();
     if (name === 'joint') $('search').value = 0;
     pairMode(name === 'budget' ? [48,70] : null);
@@ -3630,37 +3671,51 @@ function connectForm({ onSubmit, onEdit }) {
     if (!file) return;
     invalidate('正在读取本地文件…');
     const token = generation;
+    const rejected = message => fail(`${message} 未导入新文件，输入框保留原内容。`);
     if (file.size > MAX_CHARS * 4 + 3) {
-      fail(`文件太大，请提供最多 ${MAX_CHARS} 字符的 UTF-8 纯文本。`);
+      rejected(`文件太大，请提供最多 ${MAX_CHARS} 字符的 UTF-8 纯文本。`);
       return;
     }
+    let bytes;
     try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-      if (generation !== token) return;
-      configure('custom', file.name);
-      $('trace').value = text;
-      if ($('mode').value === 'auto' && readInt('maximum') === 8) $('maximum').value = 32;
-      run();
+      bytes = await file.arrayBuffer();
     } catch {
-      if (generation === token) fail('无法读取，请使用 UTF-8 编码的纯文本页号文件。');
+      if (generation === token) rejected('无法读取文件，请检查它是否仍可打开，再重新选择。');
+      return;
     }
+    if (generation !== token) return;
+    try {
+      const decode = utf8Reader();
+      $('trace').value = decode(bytes) + decode();
+    } catch (error) {
+      rejected(error.message);
+      return;
+    }
+    custom(file.name);
+    $('trace').scrollTop = 0;
+    run();
   }
 
   $('import').onclick = () => $('pick').click();
   $('pick').onchange = loadFile;
   $('sample').onchange = () => load($('sample').value);
   $('mode').onchange = () => {
+    if ($('mode').value === 'pair') edited.add('pair');
+    else edited.delete('pair');
     show('manual', $('mode').value === 'pair');
     if ($('mode').value === 'auto') run();
     else invalidate();
   };
   $('trace').oninput = () => {
-    configure('custom');
+    custom();
     invalidate();
   };
   $('keep').onchange = () => run();
   for (const id of ['maximum','small','large','limit','search','dimension','elements']) {
-    $(id).oninput = () => invalidate();
+    $(id).oninput = () => {
+      edited.add(id === 'small' || id === 'large' ? 'pair' : id);
+      invalidate();
+    };
     $(id).onkeydown = (event) => {
       if (event.key === 'Enter' && !event.isComposing && !event.ctrlKey && !event.metaKey) run();
     };
@@ -3671,11 +3726,7 @@ function connectForm({ onSubmit, onEdit }) {
     run();
   };
   $('run').onclick = () => busy ? invalidate('已取消计算。可修改输入后重新分析。') : run();
-  $('options').onclick = () => {
-    const open = $('budgets').hidden;
-    show('budgets', open);
-    $('options').setAttribute('aria-expanded', String(open));
-  };
+  $('options').onclick = () => showSettings($('budgets').hidden);
   $('defaults').onclick = () => { resetBudgets(); invalidate(); };
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing && (event.metaKey || event.ctrlKey) &&

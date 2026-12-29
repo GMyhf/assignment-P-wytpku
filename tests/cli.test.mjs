@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 function run(args, input = '') {
@@ -28,6 +29,31 @@ test('CLI diagnoses invalid requests on stderr', () => {
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /用法/);
   }
+  assert.match(run(['examples']).stderr, /路径是目录/);
+  assert.match(run(['-'], Buffer.from([0xe4,0xb8])).stderr, /UTF-8/);
+});
+
+test('closing a long step stream early is an ordinary consumer action', async () => {
+  const child = spawn(process.execPath,
+    ['cli.mjs', 'examples/matrix.txt','--max','24','--steps'],
+    { cwd:fileURLToPath(new URL('../', import.meta.url)), stdio:['ignore','pipe','pipe'] });
+  const closed = once(child,'close');
+  let errors = '';
+  child.stderr.on('data', data => { errors += data; });
+  const [chunk] = await once(child.stdout, 'data');
+  assert.match(chunk.toString(), /11988/);
+  child.stdout.destroy();
+  const [status] = await closed;
+  assert.equal(errors,'');
+  assert.equal(status,0);
+});
+
+test('unbundled row trace demonstrates the two distinct page sets in the gap bound', () => {
+  const result = run(['examples/row.txt','--max','32','--compare']);
+  assert.equal(result.status,0);
+  assert.match(result.stdout,/30→31 框，缺页 382→394/);
+  assert.match(result.stdout,/恰好多留 8 项/);
+  assert.match(result.stdout,/两次装入之间至多有 24 种可用页，另有 1 种页在间隔前后都出现/);
 });
 
 test('CLI distinguishes a new crossing from the constrained optimum', () => {

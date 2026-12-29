@@ -54,7 +54,7 @@ export function* formatComparison({ free, fixed, comparison }, steps = false) {
   yield extraLabel(final.extra);
   if (gap && gap.lower > fixed.evidence.floor) {
     const why = gap.bridges === null ? '大侧装入无可配对的旧小侧装入' :
-      `可用页种数 ${gap.width}，两段可共用 ${gap.bridges} 种`;
+      `两次装入之间至多有 ${gap.width} 种可用页，另有 ${gap.bridges} 种页在间隔前后都出现`;
     yield `根据装入间隔，${why}，固定目标至少 ${gap.lower} 项（docs/gap.md）。`;
   }
   if (steps) {

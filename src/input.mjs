@@ -4,6 +4,24 @@ export const MAX_CHARS = 2_000_000;
 export const MAX_CAPACITY = 128;
 export const MAX_PAGE = 4_294_967_295;
 
+// Both front ends enforce the decoded length before a textarea can
+// normalize CRLF. Keep a BOM as whitespace, as for pasted input.
+export function utf8Reader() {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  let length = 0;
+  return function decode(bytes) {
+    let value;
+    try {
+      value = decoder.decode(bytes, { stream: bytes !== undefined });
+    } catch {
+      throw new SyntaxError('无法解码，请将页号文件保存为 UTF-8 纯文本。');
+    }
+    length += value.length;
+    if (length > MAX_CHARS) throw new RangeError(`文本太长，请缩短至 ${MAX_CHARS} 个字符以内。`);
+    return value;
+  };
+}
+
 export function encode(pages) {
   if (!pages.length || pages.length > MAX_LENGTH) {
     throw new RangeError('请提供 1 至 ' + MAX_LENGTH + ' 次访问。');

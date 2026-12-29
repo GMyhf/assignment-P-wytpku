@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { encode, parseTrace, subsequence, validateRange, MAX_LENGTH, MAX_CHARS } from '../src/input.mjs';
+import { encode, parseTrace, subsequence, utf8Reader, validateRange, MAX_LENGTH, MAX_CHARS } from '../src/input.mjs';
 import { anomalies, fifoCurve, fifoFaults } from '../src/fifo.mjs';
 import { frame, replay } from '../src/replay.mjs';
 import { analyze } from '../src/analyze.mjs';
@@ -66,6 +66,22 @@ test('invalid syntax, sizes and capacities fail with useful errors', () => {
   for (const pair of [[1,1],[0,1],[4,3],[2,9],[1,3.5],[1],[1,2,3]]) {
     assert.throws(() => validateRange(8, pair), /容量/);
   }
+});
+
+test('UTF-8 input boundaries are checked before CRLF normalization', () => {
+  const original = '\ufeff0，4294967295\u2003 01\r\n0';
+  const data = Buffer.from(original);
+  for (let i = 0; i <= data.length; ++i) {
+    const decode = utf8Reader();
+    assert.equal(decode(data.subarray(0,i)) + decode(data.subarray(i)) + decode(), original);
+  }
+  for (const bytes of [[255], [49, 0xe3, 0x80]]) {
+    const decode = utf8Reader();
+    assert.throws(() => decode(Uint8Array.from(bytes)) + decode(), /UTF-8/);
+  }
+  const decode = utf8Reader();
+  decode(Buffer.from('\r\n'.repeat(MAX_CHARS/2)));
+  assert.throws(() => decode(Buffer.from('0')), /太长/);
 });
 
 test('subsequence origins survive a new cold start and omitted labels', () => {

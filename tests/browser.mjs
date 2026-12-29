@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { checkAlignment } from './browser-alignment.mjs';
+import { checkImports } from './browser-imports.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -551,6 +552,7 @@ try {
   await checkAlignment({page,example,compare,done,shot,size,exported});
   await budgets();
   await editing();
+  await checkImports({page,example,compare,done,input,shot,exported});
   await layout();
   await fallback();
   assert.deepEqual(errors,[]);
