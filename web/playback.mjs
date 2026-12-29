@@ -1,6 +1,7 @@
 import { frame } from '../src/replay.mjs';
 import { signed } from '../src/format.mjs';
 import { accessAt } from '../src/matrix.mjs';
+import { transposeAccess } from './transpose.mjs';
 import { $, put, show, number, node, button, origin, label, readInt } from './helpers.mjs';
 
 // Rebuild only the visible columns. The full log can have 100,000 steps.
@@ -165,19 +166,20 @@ export function playback() {
   }
   function linkOrigin(row) {
     const link = $('origin-link');
-    const final = context.views.final;
-    show('origin-link', Boolean(final));
-    if (!final) return;
+    const { goal, views } = context;
+    show('origin-link', Boolean(views[goal]));
+    if (!views[goal]) return;
     link.disabled = false;
     if (view.id !== 'raw') {
       link.textContent = `查看原第 ${row.original} 项 ↗`;
       link.onclick = () => choose('raw', row.original);
       return;
     }
-    const pos = context.toFinal[step-1];
-    link.textContent = pos ? `查看证据第 ${pos} 步 ↗` : '证据未保留此项';
+    const pos = context.indices[goal][step-1];
+    const name = goal === 'final' ? '证据' : goal === 'free' ? '自由证据' : '固定证据';
+    link.textContent = pos ? `查看${name}第 ${pos} 步 ↗` : `${name}未保留此项`;
     link.disabled = !pos;
-    link.onclick = pos ? () => choose('final',pos) : null;
+    link.onclick = pos ? () => choose(goal,pos) : null;
   }
   function display(t) {
     const { log } = view;
@@ -198,8 +200,9 @@ export function playback() {
     put('length','/ ' + number(n));
     put('at-step',`第 ${step} 步 · 访问页 `);
     put('page',row.page);
-    const item = spec && accessAt(spec, row.original);
-    put('operation', item ? `${item.name === 'C' ? '写' : '读'} ${item.name}[${item.row},${item.col}]` : '');
+    const item = spec?.order === 'tile' ? transposeAccess(row.original) : spec && accessAt(spec, row.original);
+    const write = item && (item.name === 'C' || (spec.order === 'tile' && item.name === 'B'));
+    put('operation', item ? `${write ? '写' : '读'} ${item.name}[${item.row},${item.col}]` : '');
     put('delta', '累计 Δ ' + signed(row.delta));
     $('delta').className = row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : '';
     linkOrigin(row);
@@ -215,6 +218,9 @@ export function playback() {
   function choose(id, at) {
     const { views } = context;
     view = views[id] ?? views.raw;
+    // Returning from the original must target the selected witness, even
+    // when both goals have equally long but different subsequences.
+    if (context.indices[view.id]) context.goal = view.id;
     const { log } = view;
     for (const key of Object.keys(views)) {
       $('stage-' + key).setAttribute('aria-pressed', String(key === view.id));
@@ -224,14 +230,18 @@ export function playback() {
     explainEvent(view, jump);
     jump(at ?? log.firstCross ?? log.firstSplit ?? log.trace.ids.length);
   }
-  function load(result, views, spec) {
+  function load(result, views, spec, resume) {
     expanded = false;
-    const toFinal = new Uint32Array(result.original.trace.ids.length);
-    result.evidence?.positions.forEach((p,i) => { toFinal[p] = i+1; });
+    const indices = {};
+    for (const id of ['final','free','fixed']) {
+      if (!views[id]) continue;
+      const map = indices[id] = new Uint32Array(result.original.trace.ids.length);
+      views[id].positions.forEach((p,i) => { map[p] = i+1; });
+    }
     const widest = result.original.trace.labels.reduce((w,p) => Math.max(w,String(p).length), 1);
-    context = { result, views, spec, toFinal, widest };
+    context = { result, views, spec, indices, goal:views.fixed ? 'fixed' : 'final', widest };
     $('output').style.setProperty('--digits',widest);
-    choose(views.final ? 'final' : 'raw');
+    choose(resume?.id ?? context.goal,resume?.step);
   }
   function clear() {
     stop();
@@ -285,5 +295,5 @@ export function playback() {
     if (lastWidth !== width && view && !$('output').hidden) display(step);
     lastWidth = width;
   }).observe($('timeline'));
-  return { load, clear, choose, stop };
+  return { load, clear, choose, stop, position:() => ({id:view.id,step}) };
 }

@@ -205,7 +205,7 @@ tr.selected { background: var(--green-bg); }
 .quiet-tag, .tag { color: var(--green-deep); background: var(--green-bg); }
 .alert-tag::before, .quiet-tag::before { content: ""; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 h1 { font-size: clamp(23px,2vw,29px); font-weight: 540; line-height: 1.4; letter-spacing: -.45px; }
-h1 b { font-weight: 680; }
+h1 b { font-weight: 680; white-space: nowrap; }
 .delta-pill { font-size: 16px; margin-left: 11px; background: var(--wash); color: var(--text); vertical-align: 3px; letter-spacing: 0; }
 .delta-pill.up { color: var(--rust); background: var(--peach); }
 #stages { display: flex; align-items: stretch; gap: 10px; margin-top: 16px; }
@@ -231,8 +231,6 @@ h1 b { font-weight: 680; }
 .stage[aria-pressed=true] .stage-description { font-weight: 610; }
 .evidence-note { margin-top: 13px; }
 .evidence-note p { font-size: 13.5px; color: var(--text); line-height: 1.6; }
-#inspect { gap: 5px; }
-#inspect .icon:last-child { width: 15px; height: 15px; }
 
 /* Time rail, navigation and queue states */
 .play-top { margin-bottom: 16px; }
@@ -369,8 +367,6 @@ h1 b { font-weight: 680; }
 .with-origin .column, .with-origin .axis { grid-template-rows: 20px 36px 22px 18px; }
 .origin-n { color: var(--muted); font-size: 11.5px; }
 .column[aria-current=step] .origin-n { color: var(--ink); font-weight: 700; }
-#inspect { padding: 6px 10px; border: 1px solid #b8d9d3; border-radius: 7px; }
-#inspect:hover { background: var(--green-bg); text-decoration: none; }
 .more-slots { background: var(--wash); width: 41px; flex: none; font-size: 13px; color: var(--muted); }
 .more-slots:hover { border-color: var(--line); }
 .slots.expanded { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }

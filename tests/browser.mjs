@@ -231,6 +231,148 @@ async function fixedCrossing() {
   console.log('PASS switch to same crossing and back, including a provably necessary extra three steps');
 }
 
+async function compare() {
+  await click('#compare-goals');
+  await visible('#dual-note');
+  assert.equal(await text('#export-label'),'导出比较 JSON');
+  assert.equal(await el('#stage-fixed').getAttribute('aria-pressed'),'true');
+}
+
+async function goalReplay() {
+  await example('crossing');
+  await click('#stage-greedy');
+  await chooseStep(8);
+  await compare();
+  assert.deepEqual(await el('.stage-data strong').allTextContents(),['18','12','15']);
+  assert.match(await text('#goal-message'),/恰好多留 3 项/);
+  assert.match(await text('#goal-events'),/16 项.*页 5.*18 项.*页 6/);
+  await shot('two-goals');
+  const pair = await exported('crossing','--compare');
+  assert.deepEqual(pair.comparison.final.extra,[3,3]);
+  for (const [name,k] of [['free','bestFree'],['fixed','bestFixed']]) {
+    await click('#stage-'+name);
+    const data = pair.comparison[k];
+    assert.equal(await text('#page'),String(data.event.page));
+    assert.equal(await text('#play-total'),`总缺页 ${data.small} → ${data.large}`);
+    assert.deepEqual((await el('.origin-n').allTextContents()).map(Number),data.positions);
+    await chooseStep(7);
+    await click('#origin-link');
+    assert.equal(await el('#goto').inputValue(),String(data.positions[6]));
+    await click('#origin-link');
+    assert.equal(await el('#stage-'+name).getAttribute('aria-pressed'),'true');
+    assert.equal(await el('#goto').inputValue(),'7');
+  }
+  const count = workers;
+  await click('#return-single');
+  assert.equal(await el('#stage-greedy').getAttribute('aria-pressed'),'true');
+  assert.equal(await el('#goto').inputValue(),'8');
+  assert.equal(await text('#export-label'),'导出 JSON');
+  await exported('crossing');
+  await compare();
+  assert.equal(workers,count);
+  await click('#return-single');
+  await click('#switch-goal');
+  await done();
+  await compare();
+  await exported('crossing','--compare');
+  await click('#return-single');
+  await exported('crossing','--keep-crossing');
+
+  await example('transpose');
+  await compare();
+  const tile = await exported('transpose','--max','32','--compare');
+  assert.deepEqual(tile.comparison.final.extra,[11,11]);
+  assert.equal(await text('#operation'),'写 B[7,56]');
+  assert.match(await text('#goal-message'),/恰好多留 11 项/);
+  await shot('transpose');
+  await click('#goal-details summary');
+  assert.match(await text('#goal-methods'),/固定目标下界 55 项/);
+  await el('#goal-methods .inline-step').nth(0).click();
+  assert.equal(await el('#goto').inputValue(),'1456');
+  assert.equal(await text('#operation'),'写 B[7,54]');
+  await click('#stage-free');
+  assert.equal(await text('#operation'),'写 B[1,19]');
+  assert.equal(await el('#goto').inputValue(),'44');
+
+  await example('matrix');
+  await compare();
+  assert.equal(await text('#operation'),'读 B[12,11]');
+  assert.match(await text('#goal-message'),/最短长度相同/);
+  await click('#stage-free');
+  assert.equal(await text('#operation'),'读 A[0,10]');
+  await click('#origin-link');
+  assert.equal(await el('#goto').inputValue(),'243');
+  await click('#origin-link');
+  assert.equal(await el('#stage-free').getAttribute('aria-pressed'),'true');
+  await exported('matrix','--max','24','--compare');
+
+  await example('joint');
+  assert.match(await text('#takeaway'),/已关闭精确搜索/);
+  await compare();
+  await click('#goal-details summary');
+  assert.match(await text('#goal-methods'),/主动删掉原第 1、6 项，另跳过 1 项双命中/);
+  const joint = await exported('joint','--search','0','--compare');
+  assert.deepEqual(joint.comparison.local.cuts,[[1,6]]);
+  assert.deepEqual(await el('.stage-data strong').allTextContents(),['15','12','12']);
+  await example('budget');
+  assert.match(await text('#takeaway'),/144～145/);
+  await compare();
+  assert.deepEqual(await el('.stage-data strong').allTextContents(),['152','144','144']);
+  await exported('budget','--pair','48','70','--compare');
+  await example('tie');
+  assert.ok(await el('#compare-goals').isHidden());
+  await example('classic');
+  await compare();
+  assert.deepEqual(await el('.stage-data strong').allTextContents(),['12','12','12']);
+  await click('#return-single');
+  assert.ok(await el('#stages').isHidden());
+  assert.ok(await el('#origin-link').isHidden());
+  console.log('PASS goal-specific cold replays, preserved source jumps, cached return, joint deletions and CLI exports');
+}
+
+async function goalCutoffs() {
+  await example('crossing');
+  await click('#options');
+  await el('#search').fill('0');
+  await el('#limit').fill('17');
+  await click('#run');
+  await done();
+  await compare();
+  assert.match(await text('#goal-message'),/0～3 项，差值未定/);
+  assert.deepEqual(await el('.stage-data strong').allTextContents(),['18','15','15']);
+  assert.match(await text('#stage-fixed'),/12～15/);
+  await exported('crossing','--compare','--search','0','--limit','17');
+  await el('#limit').fill('0');
+  assert.equal(await el('#output').isHidden(),true);
+  assert.equal(await el('#export').isDisabled(),true);
+  await click('#run');
+  await done();
+  await compare();
+  await exported('crossing','--compare','--search','0','--limit','0');
+  await click('#options');
+
+  await example('matrix');
+  await page.evaluate(() => {
+    document.getElementById('compare-goals').click();
+    document.getElementById('return-single').click();
+  });
+  assert.ok(await el('#single-note').isVisible());
+  await exported('matrix','--max','24');
+  await page.evaluate(() => {
+    document.getElementById('compare-goals').click();
+    const trace = document.getElementById('trace');
+    trace.value = '1 0 1 2 3';
+    trace.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  assert.ok(await el('#output').isHidden());
+  await click('#run');
+  await done();
+  assert.match(await text('#meta'),/5 次访问/);
+  assert.ok(await el('#dual-note').isHidden());
+  assert.ok(await el('#compare-goals').isHidden());
+  console.log('PASS equal upper bounds with unknown cost, zero budgets and same-turn cancellation and edits');
+}
+
 async function budgets() {
   await example('budget');
   assert.match(await text('#takeaway'),/144～145/);
@@ -321,7 +463,7 @@ async function editing() {
 async function layout() {
   const widths = [320,360,390,530,660,661,768,960,961,1024,1210,1280,1440,1920];
   const reports = [];
-  for (const sample of ['restore','budget','matrix','wide']) {
+  for (const sample of ['restore','budget','matrix','wide','transpose','crossing','joint']) {
     if (sample === 'wide') {
       await page.selectOption('#mode','pair');
       await el('#small').fill('127');
@@ -331,6 +473,10 @@ async function layout() {
       await click('#run');
       await done();
     } else await example(sample);
+    if (['transpose','crossing','joint'].includes(sample)) {
+      await compare();
+      await click('#goal-details summary');
+    }
     for (const w of widths) {
       await size(w, w <= 660 ? 812 : 800);
       const issues = await page.evaluate(async () => {
@@ -340,7 +486,8 @@ async function layout() {
         const visible = (el) => el.getBoundingClientRect().width > 0;
         const tooWide = (el) => el.scrollWidth > el.clientWidth + 1;
         if (document.documentElement.scrollWidth > innerWidth + 1) failures.push('page overflow');
-        const test = '.column strong,.column span,.slot,.stage,.controls,.queue-row,.slots,.head-meta,.play-top';
+        const test = '.column strong,.column span,.slot,.stage,.controls,.queue-row,.slots,.head-meta,.play-top,'+
+          '#goal-methods,#goal-status,#goal-events,.evidence-note,.tools,#event-goal';
         for (const el of document.querySelectorAll(test)) {
           if (visible(el) && tooWide(el)) failures.push('clipped ' + el.className);
         }
@@ -370,7 +517,7 @@ async function layout() {
   assert.equal(await el('#comparison').evaluate((d) => d.scrollWidth <= d.clientWidth+1),true);
   await click('#comparison .close');
   await size(1440,900);
-  console.log(`PASS ${widths.length * 4} layouts including long page numbers and 128 frames`);
+  console.log(`PASS ${widths.length * 7} layouts including comparisons, long page numbers and 128 frames`);
 }
 
 async function fallback() {
@@ -382,6 +529,9 @@ async function fallback() {
   await done();
   assert.equal(workers,before);
   assert.equal((await exported('restore')).evidence.pages.length,12);
+  await compare();
+  await exported('restore','--compare');
+  await click('#return-single');
   await click('#inspect');
   await el('button:has-text("核查 65,536")').click();
   await visible('.audit-result strong');
@@ -395,6 +545,8 @@ try {
   await replay();
   await matrix();
   await fixedCrossing();
+  await goalReplay();
+  await goalCutoffs();
   await budgets();
   await editing();
   await layout();

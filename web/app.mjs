@@ -1,4 +1,5 @@
 import { summary } from '../src/format.mjs';
+import { comparisonSummary } from '../src/compare-format.mjs';
 import { $, put, show, download } from './helpers.mjs';
 import { runTask } from './compute.mjs';
 import { connectForm } from './form.mjs';
@@ -6,15 +7,35 @@ import { diagnosis, makeViews } from './diagnosis.mjs';
 import { renderCurve } from './curve.mjs';
 import { playback } from './playback.mjs';
 import { openComparison } from './compare.mjs';
+import { connectGoals } from './goals.mjs';
+
+function exportButton(r, pair) {
+  const label = pair ? '导出比较 JSON' : '导出 JSON';
+  put('export-label',label);
+  $('export').setAttribute('aria-label',label);
+  $('export').title = pair ? '导出两份单独报告和比较结果，含全部页号' : '导出完整页号、贪心下标和证据';
+  $('export').disabled = false;
+  $('export').onclick = () => {
+    const report = pair ? comparisonSummary(pair) : summary(r);
+    download(`CacheScope-${r.a}-${r.b}${pair ? '-compare' : ''}.json`,
+      JSON.stringify(report,null,2)+'\n','application/json');
+  };
+}
 
 export function start() {
   const player = playback();
   let cancel = null;
+  let disposeGoals = null;
   const form = connectForm({
     onEdit(message) {
       cancel?.();
+      disposeGoals?.();
+      disposeGoals = null;
       player.clear();
       $('export').disabled = true;
+      put('export-label','导出 JSON');
+      $('export').setAttribute('aria-label','导出 JSON');
+      $('export').title = '运行分析后可导出完整报告';
       $('export').onclick = $('inspect').onclick = null;
       show('output', false);
       show('chart-panel', false);
@@ -37,9 +58,8 @@ export function start() {
           player.stop();
           openComparison(r, views, player.choose);
         };
-        $('export').disabled = false;
-        $('export').onclick = () => download(`CacheScope-${r.a}-${r.b}.json`,
-          JSON.stringify(summary(r), null, 2) + '\n', 'application/json');
+        exportButton(r);
+        disposeGoals = connectGoals({text,options},r,views,spec,player,pair => exportButton(r,pair));
       });
     },
   });

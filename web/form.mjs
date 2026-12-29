@@ -47,10 +47,11 @@ export function connectForm({ onSubmit, onEdit }) {
   function run(previous = null) {
     invalidate('正在扫描容量并核验记录…');
     try {
-      const spec = $('sample').value === 'matrix' ? {
+      const name = $('sample').value;
+      const spec = name === 'matrix' ? {
         n: readInt('dimension'), page: readInt('elements'), order: $('order').value,
-      } : null;
-      if (spec) $('trace').value = matrixText(spec);
+      } : name === 'transpose' ? { order:'tile' } : null;
+      if (name === 'matrix') $('trace').value = matrixText(spec);
       const settings = options();
       markBusy(true);
       onSubmit($('trace').value, settings, spec, previous);
@@ -91,7 +92,7 @@ export function connectForm({ onSubmit, onEdit }) {
   }
 
   function load(name) {
-    configure(name);
+    configure(name, name === 'transpose' ? '59×14 转置 · 每页 20 元素' : undefined);
     $('keep').checked = false;
     if (name === 'custom') {
       invalidate();
@@ -100,8 +101,9 @@ export function connectForm({ onSubmit, onEdit }) {
       return;
     }
     resetBudgets();
+    if (name === 'joint') $('search').value = 0;
     pairMode(name === 'budget' ? [48,70] : null);
-    $('maximum').value = name === 'matrix' ? 24 : name === 'budget' ? 70 : 8;
+    $('maximum').value = ({matrix:24, transpose:32, budget:70})[name] ?? 8;
     if (name === 'matrix') {
       $('dimension').value = 18;
       $('elements').value = 8;

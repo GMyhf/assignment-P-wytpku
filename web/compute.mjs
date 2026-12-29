@@ -1,8 +1,10 @@
 import { analyze } from '../src/analyze.mjs';
+import { compareGoals } from '../src/compare-goals.mjs';
 import { auditSubsets } from '../src/subsets.mjs';
 
 export function compute(task) {
   try {
+    if (task.type === 'goals') return { value:compareGoals(task.text,task.options) };
     if (task.type === 'audit') {
       const { pages, greedy, a, b, target, positions } = task;
       return { value: {

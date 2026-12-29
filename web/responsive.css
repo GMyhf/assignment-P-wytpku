@@ -127,7 +127,6 @@
   .stage-name { margin-bottom: 3px; }
   .evidence-note { margin-top: 10px; display: block; }
   .evidence-note p { font-size: 13px; }
-  #inspect { margin-top: 9px; min-height: 34px; }
   .play-top { align-items: start; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; }
   .play-top .inline { flex-wrap: wrap; gap: 6px; }
   .tag { font-size: 11px; padding: 3px 5px; }

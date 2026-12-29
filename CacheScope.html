@@ -214,7 +214,7 @@ tr.selected { background: var(--green-bg); }
 .quiet-tag, .tag { color: var(--green-deep); background: var(--green-bg); }
 .alert-tag::before, .quiet-tag::before { content: ""; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 h1 { font-size: clamp(23px,2vw,29px); font-weight: 540; line-height: 1.4; letter-spacing: -.45px; }
-h1 b { font-weight: 680; }
+h1 b { font-weight: 680; white-space: nowrap; }
 .delta-pill { font-size: 16px; margin-left: 11px; background: var(--wash); color: var(--text); vertical-align: 3px; letter-spacing: 0; }
 .delta-pill.up { color: var(--rust); background: var(--peach); }
 #stages { display: flex; align-items: stretch; gap: 10px; margin-top: 16px; }
@@ -240,8 +240,6 @@ h1 b { font-weight: 680; }
 .stage[aria-pressed=true] .stage-description { font-weight: 610; }
 .evidence-note { margin-top: 13px; }
 .evidence-note p { font-size: 13.5px; color: var(--text); line-height: 1.6; }
-#inspect { gap: 5px; }
-#inspect .icon:last-child { width: 15px; height: 15px; }
 
 /* Time rail, navigation and queue states */
 .play-top { margin-bottom: 16px; }
@@ -378,8 +376,6 @@ h1 b { font-weight: 680; }
 .with-origin .column, .with-origin .axis { grid-template-rows: 20px 36px 22px 18px; }
 .origin-n { color: var(--muted); font-size: 11.5px; }
 .column[aria-current=step] .origin-n { color: var(--ink); font-weight: 700; }
-#inspect { padding: 6px 10px; border: 1px solid #b8d9d3; border-radius: 7px; }
-#inspect:hover { background: var(--green-bg); text-decoration: none; }
 .more-slots { background: var(--wash); width: 41px; flex: none; font-size: 13px; color: var(--muted); }
 .more-slots:hover { border-color: var(--line); }
 .slots.expanded { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
@@ -600,7 +596,6 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
   .stage-name { margin-bottom: 3px; }
   .evidence-note { margin-top: 10px; display: block; }
   .evidence-note p { font-size: 13px; }
-  #inspect { margin-top: 9px; min-height: 34px; }
   .play-top { align-items: start; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; }
   .play-top .inline { flex-wrap: wrap; gap: 6px; }
   .tag { font-size: 11px; padding: 3px 5px; }
@@ -656,6 +651,41 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
   #event-goal { flex-wrap: wrap; }
   #event-text { font-size: 13px; }
 }
+
+/* Keep the two optional actions together, next to the single result. */
+.evidence-note .tools { flex: none; gap: 7px; }
+#compare-goals, #inspect {
+  gap: 5px; min-height: 33px; margin: 0;
+  padding: 6px 10px; border: 1px solid #b8d9d3; border-radius: 7px;
+}
+#compare-goals { background: var(--green-bg); border-color: transparent; color: var(--green-deep); }
+#compare-goals:hover, #inspect:hover { background: #d9f0e8; text-decoration: none; }
+#compare-goals .icon { width: 15px; height: 15px; }
+#goal-status { margin-top: 9px; gap: 8px; flex-wrap: wrap; }
+#goal-message { font-size: 16px; font-weight: 630; line-height: 1.5; color: var(--green-deep); }
+#return-single { min-height: 31px; padding: 0 10px; white-space: nowrap; font-size: 13px; }
+#stages.paired { margin-top: 9px; }
+#goal-events { margin: 10px 0 5px; }
+#goal-events, #goal-methods { font-size: 13.5px; line-height: 1.65; color: var(--text); }
+#goal-methods { padding: 12px 15px; background: var(--wash); border-radius: 9px; }
+#goal-methods p + p { margin-top: 6px; }
+#goal-methods b { margin-right: 9px; color: var(--ink); font-weight: 630; }
+#goal-methods .inline-step { margin: 0 2px; }
+#stages.paired .stage-data { flex-shrink: 0; }
+#stages.paired .stage-description { text-align: end; overflow-wrap: anywhere; }
+@media (max-width: 1130px) {
+  #stages.paired .stage { flex-direction: column; align-items: start; }
+  #stages.paired .stage-description { align-self: start; margin: 0; text-align: start; }
+}
+@media (max-width: 660px) {
+  .evidence-note .tools { margin-top: 8px; flex-wrap: wrap; justify-content: start; }
+  #return-single, #inspect, #compare-goals { min-height: 35px; }
+  #goal-events,#goal-methods { font-size: 13px; }
+  #goal-message { font-size: 15px; }
+  #goal-methods { padding: 10px; }
+  #stages.paired .stage-data { max-width: 100%; }
+  #stages.paired .stage { overflow-wrap: anywhere; }
+}
 </style>
 </head>
 <body>
@@ -692,7 +722,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
           <svg class="icon"><use href="#i-help"/></svg><span>使用说明</span>
         </button>
         <button class="outline" id="export" title="导出完整页号、贪心下标和证据" aria-label="导出核验 JSON" disabled>
-          <svg class="icon"><use href="#i-down"/></svg><span>导出 JSON</span>
+          <svg class="icon"><use href="#i-down"/></svg><span id="export-label">导出 JSON</span>
         </button>
       </div>
     </div>
@@ -715,6 +745,8 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
           <option value="two-turns">搜索 · 达不到通用下界</option>
           <option value="tie">平局 · 中途反超又追平</option>
           <option value="matrix">实验 · 矩阵乘法</option>
+          <option value="transpose">实算 · 分块转置</option>
+          <option value="joint">联删 · 两项一起删</option>
           <option value="budget">压力 · 搜索预算不足</option>
           <option value="custom">自定义记录</option>
         </select>
@@ -751,7 +783,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
             <label>删减重放上限<input id="limit" inputmode="numeric" value="2000000"></label>
             <label>搜索操作上限<input id="search" inputmode="numeric" value="250000"></label>
           </div>
-          <p class="hint">最多重放 2,000 万项、搜索 200 万次。填 0 可关闭相应试验。用完预算仍会验证有效性。</p>
+          <p class="hint">单份最多重放 2,000 万项、搜索 200 万次。填 0 关闭相应试验。比较两种目标要分别求解，还可用最多四份重放和一份搜索预算。</p>
           <button class="link" id="defaults">恢复默认预算</button>
         </div>
         <p class="error" role="alert" id="error" hidden></p>
@@ -781,17 +813,34 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
             <span class="hint" id="meta"></span>
           </div>
           <h1 id="verdict" aria-live="polite"></h1>
-          <div id="stages" role="group" aria-label="选择回放记录"></div>
-          <div class="row evidence-note">
-            <p id="takeaway"></p>
-            <button id="inspect" class="link"><svg class="icon"><use href="#i-compare"/></svg><span id="inspect-label">对照删法</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+          <div id="goal-status" class="row" hidden>
+            <p id="goal-message" role="status"></p>
+            <button class="outline" id="return-single">返回单独分析</button>
           </div>
-          <div class="row" id="event-goal" hidden>
-            <p id="event-text"></p>
-            <button class="outline" id="switch-goal"></button>
+          <div id="stages" role="group" aria-label="选择回放记录"></div>
+          <div id="single-note">
+            <p class="error" role="alert" id="goal-error" hidden></p>
+            <div class="row evidence-note">
+              <p id="takeaway"></p>
+              <div class="row tools">
+                <button id="inspect" class="link"><svg class="icon"><use href="#i-compare"/></svg><span id="inspect-label">对照删法</span></button>
+                <button id="compare-goals" class="link" title="分别求解自由与固定目标。另用至多四份重放和一份搜索预算，可随时取消。">比较两种目标<svg class="icon"><use href="#i-arrow"/></svg></button>
+              </div>
+            </div>
+            <div class="row" id="event-goal" hidden>
+              <p id="event-text"></p>
+              <button class="outline" id="switch-goal"></button>
+            </div>
+          </div>
+          <div id="dual-note" hidden>
+            <p id="goal-events"></p>
+            <details id="goal-details">
+              <summary>核对最短长度、解的来源与追加预算</summary>
+              <div id="goal-methods"></div>
+            </details>
           </div>
         </section>
-        <section class="card replay" aria-labelledby="play-title">
+        <section class="card replay" id="replay-panel" aria-labelledby="play-title">
           <div class="row play-top">
             <div class="row inline"><h2 id="play-title">双队列回放</h2><span class="tag" id="play-mode"></span><span class="summary-totals" id="play-total"></span></div>
             <button class="link" id="origin-link"></button>
@@ -840,11 +889,12 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
       <p>选“贪心”或“证据”时，两条队列都会从空开始。原位从 1 起，只说明页从哪里来。点原位链接能在两次执行间对照。同一项可能从命中变成缺页。</p>
       <h3>要保留原来的反超吗？</h3>
       <p>默认只保留整条记录的大侧缺页更多这个性质，可能换一页或换一次访问。选择“保留原反超”会让证据在原来首次反超的重访步结束，并保留该页最近装入两侧队列和被大侧淘汰的原位置。此时只比较符合这个条件的解。试试“取舍”示例，查看 12 项与 15 项的差别。</p>
+      <p>点“比较两种目标”查看两种最短长度之差。两份单独求解各使用当前预算。比较时还可用最多四份重放和一份搜索预算，核对可转用的解，尝试联合删除。只要长度未定，就看显示的上下界。点三个长度可切换回放，“导出比较 JSON”包含两份原报告和追加结果。“返回单独分析”可恢复原来的回放位置。</p>
       <h3>试一试为什么不能只删</h3>
       <p>打开“对照删法”，查看逐项删除的结果，或手动组合保留的下标。短记录还能另行遍历全部子集。达到通用下界或搜尽更短层才标记“已证最短”。单删不可约只说明再删任何一项都会失效。</p>
       <h3>换成自己的输入</h3>
       <p>粘贴或导入 UTF-8 纯文本。页号为 0～4294967295 的整数，用空格、换行、英文或中文逗号分隔。最多 100,000 项、2,000,000 个 UTF-16 代码单元，容量范围为 1～128 框。按 Ctrl / ⌘ + Enter 重新分析。</p>
-      <p>自动选择且上限为 8 框时，导入文件会把上限提高到 32 框以检查更多容量。选内置示例时会恢复示例的容量和默认预算。矩阵实验的行列编号从 0 起。</p>
+      <p>自动选择且上限为 8 框时，导入文件会把上限提高到 32 框以检查更多容量。选示例时会恢复示例的容量和预算。“联删”示例将搜索设为 0，以便看清两项一起删的效果。矩阵乘法和分块转置的行列编号从 0 起。转置按 8×8 小块读 59×14 的 A，写入 14×59 的 B，每页 20 个元素。</p>
       <p>全部计算在当前设备内完成，不保存历史输入。导出 JSON 含完整数值页号，可用仓库的 <code>python3 tools/verify.py</code> 独立复查。请只分享允许公开的记录。</p>
       <p class="hint">经典样例和现象见 Bélády 等（1969）及 Fornai 与 Iványi（2010）。项目 README 记录来源、模型、证明和 AI 协作范围。</p>
     </div>
@@ -856,7 +906,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
     </div>
     <div class="dialog-body" id="comparison-body"></div>
   </dialog>
-  <script id="examples" type="application/json">{"restore":"1 2 3 4 1 3 5 2 1 4 6 2 4 5 1 6","classic":"1 2 3 4 1 2 5 1 2 3 4 5","trap":"44 10 28 36 44 36 44 83 10 44 28 59 10 28 36 44 59","crossing":"1 2 3 2 4 1 5 2 5 1 4 6 2 4 2 5 7 6","two-turns":"4 5 3 1 4 2 5 1 0 5 4 1 3 0 5 4","tie":"1 2 3 4 1 2 5 1 2 3 4 5 2","budget":"1 2 3 4 5 6 7 8 9 10 11 12 13 12 14 15 16 17 18 19 20 21 22 20 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 1 2 3 4 5 6 7 8 9 53 10 11 12 13 14 15 16 17 18 19 20 21 22 23 47 71 50 51 52 53 39 54 55 56 57 58 59 60 61 62 63 64 56 65 66 67 68 69 70 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 59 18 19 20 21 22 72 73 74 75 76 77 78 79 80 23 33 34 35 36 37 38 26 39 40 41 42 43 44 45 46 47 48 49 71"}</script>
+  <script id="examples" type="application/json">{"restore":"1 2 3 4 1 3 5 2 1 4 6 2 4 5 1 6","classic":"1 2 3 4 1 2 5 1 2 3 4 5","trap":"44 10 28 36 44 36 44 83 10 44 28 59 10 28 36 44 59","crossing":"1 2 3 2 4 1 5 2 5 1 4 6 2 4 2 5 7 6","two-turns":"4 5 3 1 4 2 5 1 0 5 4 1 3 0 5 4","tie":"1 2 3 4 1 2 5 1 2 3 4 5 2","budget":"1 2 3 4 5 6 7 8 9 10 11 12 13 12 14 15 16 17 18 19 20 21 22 20 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 1 2 3 4 5 6 7 8 9 53 10 11 12 13 14 15 16 17 18 19 20 21 22 23 47 71 50 51 52 53 39 54 55 56 57 58 59 60 61 62 63 64 56 65 66 67 68 69 70 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 59 18 19 20 21 22 72 73 74 75 76 77 78 79 80 23 33 34 35 36 37 38 26 39 40 41 42 43 44 45 46 47 48 49 71","joint":"1 2 3 4 1 5 2 1 3 6 2 3 5 1 6","transpose":"0 42 0 44 0 47 0 50 0 53 0 56 0 59 0 62 0 42 0 45 0 47 0 50 0 53 0 56 1 59 1 62 1 42 1 45 1 48 1 50 1 53 1 56 1 59 1 62 2 42 2 45 2 48 2 51 2 53 2 56 2 59 2 62 2 42 2 45 2 48 2 51 3 54 3 56 3 59 3 62 3 42 3 45 3 48 3 51 3 54 3 57 3 59 3 62 4 42 4 45 4 48 4 51 4 54 4 57 4 60 4 62 4 42 4 45 5 48 5 51 5 54 5 57 5 60 5 63 0 65 0 68 0 71 0 74 0 77 0 80 1 65 1 68 1 71 1 74 1 77 1 80 1 65 1 68 1 71 1 74 2 77 2 80 2 65 2 68 2 71 2 74 2 77 2 80 3 65 3 68 3 71 3 74 3 77 3 80 3 65 3 68 4 71 4 74 4 77 4 80 4 65 4 68 4 71 4 74 4 77 4 80 5 65 5 68 5 71 5 74 5 77 5 80 5 42 5 45 5 48 5 51 5 54 5 57 5 60 5 63 6 42 6 45 6 48 6 51 6 54 6 57 6 60 6 63 7 42 7 45 7 48 7 51 7 54 7 57 7 60 7 63 7 42 7 45 7 48 7 51 7 54 7 57 8 60 8 63 8 42 8 45 8 48 8 51 8 54 8 57 8 60 8 63 9 42 9 45 9 48 9 51 9 54 9 57 9 60 9 63 9 42 9 45 9 48 9 51 10 54 10 57 10 60 10 63 10 42 10 45 10 48 10 51 10 54 10 57 10 60 10 63 6 66 6 68 6 71 6 74 6 77 6 80 6 66 6 69 6 71 6 74 6 77 6 80 7 66 7 69 7 72 7 74 7 77 7 80 8 66 8 69 8 72 8 75 8 77 8 80 8 66 8 69 8 72 8 75 9 78 9 80 9 66 9 69 9 72 9 75 9 78 9 81 10 66 10 69 10 72 10 75 10 78 10 81 10 66 10 69 11 72 11 75 11 78 11 81 11 42 11 45 11 48 11 51 11 54 11 57 11 60 11 63 11 42 11 45 12 48 12 51 12 54 12 57 12 60 12 63 12 42 12 45 12 48 12 51 12 54 12 57 12 60 12 63 13 42 13 45 13 48 13 51 13 54 13 57 13 60 13 63 14 43 14 45 14 48 14 51 14 54 14 57 14 60 14 63 14 43 14 46 14 48 14 51 14 54 14 57 15 60 15 63 15 43 15 46 15 49 15 51 15 54 15 57 15 60 15 63 16 43 16 46 16 49 16 52 16 54 16 57 16 60 16 63 11 66 11 69 11 72 11 75 11 78 11 81 12 66 12 69 12 72 12 75 12 78 12 81 13 66 13 69 13 72 13 75 13 78 13 81 13 66 13 69 13 72 13 75 13 78 13 81 14 66 14 69 14 72 14 75 14 78 14 81 15 66 15 69 15 72 15 75 15 78 15 81 15 66 15 69 15 72 15 75 16 78 16 81 16 66 16 69 16 72 16 75 16 78 16 81 16 43 16 46 16 49 16 52 17 55 17 57 17 60 17 63 17 43 17 46 17 49 17 52 17 55 17 58 17 60 17 63 18 43 18 46 18 49 18 52 18 55 18 58 18 61 18 63 18 43 18 46 19 49 19 52 19 55 19 58 19 61 19 64 19 43 19 46 19 49 19 52 19 55 19 58 19 61 19 64 20 43 20 46 20 49 20 52 20 55 20 58 20 61 20 64 21 43 21 46 21 49 21 52 21 55 21 58 21 61 21 64 21 43 21 46 21 49 21 52 21 55 21 58 22 61 22 64 17 66 17 69 17 72 17 75 17 78 17 81 17 66 17 69 18 72 18 75 18 78 18 81 18 66 18 69 18 72 18 75 18 78 18 81 19 66 19 69 19 72 19 75 19 78 19 81 20 67 20 69 20 72 20 75 20 78 20 81 20 67 20 70 20 72 20 75 20 78 20 81 21 67 21 70 21 73 21 75 21 78 21 81 22 67 22 70 22 73 22 76 22 78 22 81 22 43 22 46 22 49 22 52 22 55 22 58 22 61 22 64 23 43 23 46 23 49 23 52 23 55 23 58 23 61 23 64 23 43 23 46 23 49 23 52 24 55 24 58 24 61 24 64 24 43 24 46 24 49 24 52 24 55 24 58 24 61 24 64 25 43 25 46 25 49 25 52 25 55 25 58 25 61 25 64 25 43 25 46 26 49 26 52 26 55 26 58 26 61 26 64 26 43 26 46 26 49 26 52 26 55 26 58 26 61 26 64 27 43 27 46 27 49 27 52 27 55 27 58 27 61 27 64 22 67 22 70 22 73 22 76 23 79 23 81 23 67 23 70 23 73 23 76 23 79 23 82 24 67 24 70 24 73 24 76 24 79 24 82 24 67 24 70 25 73 25 76 25 79 25 82 25 67 25 70 25 73 25 76 25 79 25 82 26 67 26 70 26 73 26 76 26 79 26 82 27 67 27 70 27 73 27 76 27 79 27 82 27 67 27 70 27 73 27 76 27 79 27 82 28 44 28 46 28 49 28 52 28 55 28 58 28 61 28 64 28 44 28 47 28 49 28 52 28 55 28 58 29 61 29 64 29 44 29 47 29 50 29 52 29 55 29 58 29 61 29 64 30 44 30 47 30 50 30 53 30 55 30 58 30 61 30 64 30 44 30 47 30 50 30 53 31 56 31 58 31 61 31 64 31 44 31 47 31 50 31 53 31 56 31 59 31 61 31 64 32 44 32 47 32 50 32 53 32 56 32 59 32 62 32 64 32 44 32 47 33 50 33 53 33 56 33 59 33 62 33 65 28 67 28 70 28 73 28 76 28 79 28 82 29 67 29 70 29 73 29 76 29 79 29 82 29 67 29 70 29 73 29 76 30 79 30 82 30 67 30 70 30 73 30 76 30 79 30 82 31 67 31 70 31 73 31 76 31 79 31 82 31 67 31 70 32 73 32 76 32 79 32 82 32 67 32 70 32 73 32 76 32 79 32 82 33 67 33 70 33 73 33 76 33 79 33 82 33 44 33 47 33 50 33 53 33 56 33 59 33 62 33 65 34 44 34 47 34 50 34 53 34 56 34 59 34 62 34 65 35 44 35 47 35 50 35 53 35 56 35 59 35 62 35 65 35 44 35 47 35 50 35 53 35 56 35 59 36 62 36 65 36 44 36 47 36 50 36 53 36 56 36 59 36 62 36 65 37 44 37 47 37 50 37 53 37 56 37 59 37 62 37 65 37 44 37 47 37 50 37 53 38 56 38 59 38 62 38 65 38 44 38 47 38 50 38 53 38 56 38 59 38 62 38 65 34 68 34 70 34 73 34 76 34 79 34 82 34 68 34 71 34 73 34 76 34 79 34 82 35 68 35 71 35 74 35 76 35 79 35 82 36 68 36 71 36 74 36 77 36 79 36 82 36 68 36 71 36 74 36 77 37 80 37 82 37 68 37 71 37 74 37 77 37 80 37 83 38 68 38 71 38 74 38 77 38 80 38 83 38 68 38 71 39 74 39 77 39 80 39 83 39 44 39 47 39 50 39 53 39 56 39 59 39 62 39 65 39 44 39 47 40 50 40 53 40 56 40 59 40 62 40 65 40 44 40 47 40 50 40 53 40 56 40 59 40 62 40 65 39 68 39 71 39 74 39 77 39 80 39 83 40 68 40 71 40 74 40 77 40 80 40 83 41 68 41 71 41 74 41 77 41 80 41 83"}</script>
   <script id="bundle">(() => {
 'use strict';
 const modules = Object.create(null);
@@ -2442,6 +2492,441 @@ function analyze(text, options = {}) {
 return { inspectSelection, analyze };
 })();
 
+modules['src/gap.mjs'] = (() => {
+// Extra information for the two-goal comparison. See docs/gap.md.
+// S and B are the last small and large loads of the crossing page.
+// Work with zero-based positions inside this module, one-based in reports.
+function gapBound(log, target, universal) {
+  if (!target || target.largeLoad >= target.smallLoad) return null;
+  const { ids } = log.trace;
+  const a = log.small.capacity, b = log.large.capacity;
+  const B = target.largeLoad - 1, S = target.smallLoad - 1, E = target.eviction - 1;
+  const x = ids[B], z = ids[E];
+  const others = (start, end) => {
+    const pages = new Set(ids.subarray(start, end));
+    pages.delete(x);
+    return pages;
+  };
+  const middle = others(B + 1, S);
+  if (middle.size >= a) return null;
+  // If B were also a small load, a distinct other pages would be
+  // needed to evict x before S. Thus B must hit in the small queue.
+  const distinct = middle.size;
+  middle.delete(z); // z's large fault is reserved for E.
+  const width = middle.size;
+
+  // Earliest possible prior small reload. A later reload can only
+  // decrease the set of available names between that visit and S.
+  const seen = new Set();
+  let prior = -1;
+  for (let i = ids.indexOf(x) + 1; i < B; ++i) {
+    if (ids[i] !== x) seen.add(ids[i]);
+    else if (seen.size >= a) {
+      prior = i;
+      break;
+    }
+  }
+  const room = prior < 0 ? null : others(prior + 1, S).size;
+  const info = { distinct, width, earliest: prior < 0 ? null : prior + 1, room };
+  if (room === null || room < a) {
+    // B cannot be paired. The first unpaired gain precedes T by at
+    // least the b large faults after B, the small reload S, and T.
+    return { ...info, bridges: null, lower: universal + b + 3 };
+  }
+
+  const left = others(prior + 1, B);
+  const right = others(S + 1, E + 1);
+  let bridges = 0;
+  for (const p of left) if (right.has(p) && !middle.has(p)) ++bridges;
+  const needed = b - a + 2;
+  const lower = 2 * a + b + 5 - width + Math.max(0, needed - bridges);
+  return { ...info, bridges, lower };
+}
+return { gapBound };
+})();
+
+modules['src/gap-rebuild.mjs'] = (() => {
+const { lowerBound } = modules['src/scope.mjs'];
+const { trialCounter } = modules['src/trial.mjs'];
+
+// A sufficient pattern for adjacent capacities with B < S. Separate from
+// gapBound: failure here says nothing about the minimum. See docs/gap.md.
+//
+// Positions are zero-based. Try W, x, A, p, q, y, C (insert S), y, [z], x.
+// |W|=|C|=b, |A|=d. The two y visits are at t and R. The optional z
+// at E is needed iff B occupies C[1] instead of C[0].
+function rebuildGap(log, target, floor, upper, limit) {
+  const { ids, labels } = log.trace;
+  const b = log.large.capacity;
+  let operations = 0, best = null;
+  const done = () => ({ positions: best, operations });
+  if (!limit || upper <= floor || !target || b < 6 ||
+      log.small.capacity !== b-1 || target.largeLoad >= target.smallLoad) return done();
+
+  const B = target.largeLoad-1, S = target.smallLoad-1;
+  const E = target.eviction-1, T = target.revisit-1;
+  const x = ids[B], z = ids[E];
+  const lists = new Array(labels.length);
+  for (let i = 0; i <= T; ++i) (lists[ids[i]] ??= []).push(i);
+  const before = (p,end) => lists[p][lowerBound(lists[p],end)-1] ?? -1;
+  const pay = () => operations < limit && ++operations;
+  const replay = trialCounter(log,target);
+
+  // W[0] = x, with p and q in slots that can be small-only faults after A.
+  // All other slots are filled backwards. W[i] may appear in C only
+  // at rank >= i-d, to give the large side enough misses to evict it.
+  function warmup(p,q,d,I,rank,reserved) {
+    const W = new Uint32Array(b);
+    W[0] = lists[x][0];
+    for (const ip of [d,d+1]) for (const iq of [d,d+1,d+2]) {
+      if (!pay()) return null;
+      if (!ip || !iq || ip === iq) continue;
+      const seen = new Set(reserved);
+      let end = I;
+      for (let i = b-1; i >= 1; --i) {
+        if (i === ip || i === iq) end = before(i === ip ? p : q,end);
+        else {
+          while (--end >= W[0]+i) {
+            if (!pay()) return null;
+            const page = ids[end];
+            if (seen.has(page) || (rank.has(page) && rank.get(page) < i-d)) continue;
+            seen.add(page);
+            break;
+          }
+        }
+        if (end < W[0]+i) break;
+        W[i] = end;
+        if (i === 1) return W;
+      }
+    }
+    return null;
+  }
+
+  function prefix(p,q,d,rank,t) {
+    const V = before(q,t), U = before(p,V);
+    if (U <= lists[x][0]+b+d) return null;
+    const seen = new Set([x,ids[t],p,q]);
+    const A = new Uint32Array(d);
+    let end = U;
+    for (let i = d-1; i >= 0; --i) {
+      while (--end >= 0) {
+        if (!pay()) return null;
+        const page = ids[end];
+        if (seen.has(page) || (rank.has(page) && rank.get(page) < b-d+i)) continue;
+        A[i] = end;
+        seen.add(page);
+        break;
+      }
+      if (end < 0) return null;
+    }
+    const I = before(x,end);
+    if (I < lists[x][0]+b) return null;
+    const W = warmup(p,q,d,I,rank,seen);
+    return W ? [...W,I,...A,U,V,t] : null;
+  }
+
+  // Get b distinct large faults. Keep E for y itself or a separate z.
+  // Maximize u (the number strictly between B and S) up to b-3.
+  function fill(R,h) {
+    const seen = new Set([x,ids[R],z]);
+    const C = [B];
+    function append(start,end,size) {
+      for (let i = start; i < end && C.length < size; ++i) {
+        if (!pay()) return false;
+        if (!seen.has(ids[i])) {
+          seen.add(ids[i]);
+          C.push(i);
+        }
+      }
+      return true;
+    }
+    if (!append(B+1,S,b-2)) return null;
+    const u = C.length-1;
+    if (!u || !append(S+1,R,b-h) || C.length < b-h) return null;
+    if (h) {
+      let pos = B-1;
+      while (pos >= 0 && seen.has(ids[pos])) {
+        if (!pay()) return null;
+        --pos;
+      }
+      if (pos < 0) return null;
+      C.unshift(pos);
+    }
+    return { C, u };
+  }
+
+  function attempt(R) {
+    const h = Number(R !== E);
+    const packed = fill(R,h);
+    if (!packed) return null;
+    const { C, u } = packed;
+    const t = before(ids[R],C[0]);
+    if (t < lists[x][0]+b+3) return null;
+    const rank = new Map(C.map((j,k) => [ids[j],k]));
+    const options = C.slice(1+h,-1).map(i => ids[i]).filter(p => lists[p][0]+b < t);
+    // ell paired gains precede S. To evict x after its earlier small
+    // reload I, exactly b-1 small misses must intervene in this pattern.
+    for (let ell = 0; ell <= 2; ++ell) {
+      const d = b-4-u+ell-h;
+      const size = 2*b+7+d+h;
+      if (d < 0 || d+h > b-5 || size < floor || size >= upper) continue;
+      for (const p of options) for (const q of options) {
+        if (!pay()) return null;
+        const i = rank.get(p), j = rank.get(q), cut = h+u;
+        if (p === q || Number(i <= cut)+Number(j <= cut) !== ell) continue;
+        if (i-Number(j<i)+Number(i>cut) > b-3 ||
+            j-Number(i<j)+Number(j>cut) > b-2) continue;
+        const left = prefix(p,q,d,rank,t);
+        if (!left) continue;
+        const pos = Uint32Array.of(...left,...C.slice(0,cut+1),S,
+          ...C.slice(cut+1),R,...(h ? [E] : []),T);
+        if (pos.length !== size || !replay(pos).matches) {
+          throw new Error('装入间隔构造复核失败，未采用该证据。');
+        }
+        return pos;
+      }
+    }
+    return null;
+  }
+
+  // For an alternative y, prefer a late occurrence before B. Only
+  // distinct names in (S,E) are considered, using their last occurrence.
+  const latest = new Map();
+  for (let j = S+1; j < E; ++j) {
+    if (!pay()) return done();
+    if (ids[j] !== x && ids[j] !== z) latest.set(ids[j],j);
+  }
+  const options = [...latest.values()].sort((u,v) => before(ids[v],B)-before(ids[u],B));
+  for (const R of [E,...options]) {
+    if (!pay()) break;
+    const found = attempt(R);
+    if (found) {
+      best = found;
+      upper = best.length;
+      if (upper === floor) break;
+    }
+  }
+  return done();
+}
+return { rebuildGap };
+})();
+
+modules['src/local.mjs'] = (() => {
+const { Fifo } = modules['src/fifo.mjs'];
+const { pins } = modules['src/direct.mjs'];
+
+// Only an upper-bound improvement for the fixed goal. Deliberately skip
+// one or two references; drop any double hits they create for free in
+// the resulting subsequence. The input is already a valid fixed witness.
+function trimFixed(log, target, initial, floor, limit) {
+  let positions = initial;
+  const stats = { limit, references:0, passes:0, improvements:0, cuts:[], exhausted:false };
+  if (!limit || initial.length <= floor) return { positions, stats };
+
+  const { ids, labels } = log.trace;
+  const small = new Fifo(log.small.capacity, labels.length);
+  const large = new Fifo(log.large.capacity, labels.length);
+  const lock = pins(target, ids);
+  const kept = new Uint32Array(initial.length);
+  const left = new Int32Array(initial.length), right = new Int32Array(initial.length);
+  const cuts = [];
+
+  // Recurse only on an intentional omission. All shared prefix accesses
+  // stay in the rings until the current branch has been exhausted.
+  function walk(start, height, drops) {
+    const base = height;
+    let valid = true;
+    for (let j = start; j < positions.length; ++j) {
+      if (stats.references === limit) {
+        stats.exhausted = true;
+        return false;
+      }
+      ++stats.references;
+      const p = positions[j], id = ids[p];
+      if (!lock.required.includes(p)) {
+        if (small.present[id] && large.present[id]) continue;
+        if (drops) {
+          cuts.push(p);
+          if (walk(j+1, height, drops-1)) return true;
+          cuts.pop();
+        }
+        if (stats.exhausted) return false;
+      }
+      const l = small.access(id), r = large.access(id);
+      kept[height] = p;
+      left[height] = l;
+      right[height++] = r;
+      const delta = large.misses - small.misses;
+      const remaining = positions.length - j - 1;
+      if (!lock.accepts(p,l,r) || (delta > 0) !== (p === lock.last) || delta + remaining <= 0) {
+        valid = false;
+        break;
+      }
+    }
+    if (valid && height < positions.length) {
+      if (height < floor) throw new Error('联合删除与长度下界矛盾。');
+      positions = kept.slice(0,height);
+      return true;
+    }
+    while (height > base) {
+      const id = ids[kept[--height]];
+      small.undo(id,left[height]);
+      large.undo(id,right[height]);
+    }
+    return false;
+  }
+
+  let drops = 1;
+  while (positions.length - floor >= drops && drops <= 2 && !stats.exhausted) {
+    if (stats.references === limit) {
+      stats.exhausted = true;
+      break;
+    }
+    ++stats.passes;
+    small.reset();
+    large.reset();
+    if (walk(0,0,drops)) {
+      ++stats.improvements;
+      stats.cuts.push(cuts.slice());
+      cuts.length = 0;
+      drops = 1;
+    } else ++drops;
+  }
+  return { positions, stats };
+}
+return { trimFixed };
+})();
+
+modules['src/compare-goals.mjs'] = (() => {
+const { analyze } = modules['src/analyze.mjs'];
+const { crossingOf, sameCrossing } = modules['src/crossing.mjs'];
+const { gapBound } = modules['src/gap.mjs'];
+const { rebuildGap } = modules['src/gap-rebuild.mjs'];
+const { reduce } = modules['src/reduce.mjs'];
+const { replay } = modules['src/replay.mjs'];
+const { subsequence } = modules['src/input.mjs'];
+const { explain } = modules['src/explain.mjs'];
+const { trimFixed } = modules['src/local.mjs'];
+
+// All fixed witnesses are free witnesses. Transfer in the other direction
+// requires both the four original positions AND the terminal crossing.
+function evaluate(result, positions, target) {
+  const log = replay(subsequence(result.original.trace, positions), result.a, result.b);
+  const event = crossingOf(log, explain(log));
+  const small = log.small.loads.length, large = log.large.loads.length;
+  if (small >= large) throw new Error('比较候选未通过空队列重放。');
+  const fixed = log.firstCross === positions.length && sameCrossing(event, target);
+  return { positions, event, small, large, fixed };
+}
+
+function interval(floor, candidate) {
+  const { source, positions } = candidate;
+  if (floor > positions.length) throw new Error('可行证据与已证明的下界矛盾。');
+  return { floor, upper: positions.length, source };
+}
+
+function snapshot(floorFree, floorFixed, bestFree, bestFixed) {
+  const free = interval(floorFree, bestFree);
+  const fixed = interval(floorFixed, bestFixed);
+  const low = Math.max(0, fixed.floor - free.upper);
+  const high = fixed.upper - free.floor;
+  return { free, fixed, extra: [low, high] };
+}
+
+// The single-goal results, including their budgets and certainty labels,
+// stay intact. Only the optional comparison spends the extra budgets.
+function compareGoals(text, options = {}) {
+  const { maximum, pair, limit, search } = options;
+  const free = analyze(text, { maximum, pair, limit, search });
+  if (!free.evidence) return { free, fixed: null, comparison: null };
+  const fixed = analyze(text, { maximum, pair: [free.a, free.b], limit, search, keepCrossing: true });
+  return { free, fixed, comparison: compareEvidence(free, fixed) };
+}
+
+// Even with no failed probes a single-deletion chain spends at least
+// (n-1)+(n-2)+...+(upper-1) references to get strictly below upper.
+function singleCost(n, upper) {
+  return (n-upper+1) * (n+upper-2) / 2;
+}
+
+// The experiments also replay the first, pre-refinement measurement
+// on the very same two solutions. The UI always uses the current policy.
+function compareEvidence(free, fixed, refine = true) {
+  const f = free.evidence, c = fixed.evidence;
+  const target = c.target, log = free.original;
+  const gap = gapBound(log, target, free.bound);
+  const floorFree = f.floor;
+  const floorFixed = Math.max(c.floor, floorFree, gap?.lower ?? 0);
+  let bestFree, bestFixed;
+  const attempts = [], skipped = [];
+
+  function offer(source, positions, requireFixed, references = null) {
+    const candidate = { source, ...evaluate(free, positions, target) };
+    if (requireFixed && !candidate.fixed) throw new Error('固定候选没有保留原首次反超。');
+    if (!bestFree || positions.length < bestFree.positions.length) bestFree = candidate;
+    if (candidate.fixed && (!bestFixed || positions.length < bestFixed.positions.length)) {
+      bestFixed = candidate;
+    }
+    if (source === 'gap' || references !== null) attempts.push({ source, positions, references });
+    return candidate;
+  }
+
+  offer('anomaly', f.positions, false);
+  const own = offer('crossing', c.positions, true);
+  // Break a first-round tie in favour of the original route for each goal.
+  if (bestFixed.positions.length === own.positions.length) bestFixed = own;
+
+  const built = rebuildGap(log, target, floorFixed, bestFixed.positions.length, c.search.limit);
+  if (built.positions) offer('gap', built.positions, true);
+  // A shorter free optimum can change the event. Its discarded greedy
+  // predecessor may still solve the fixed problem better than its own seed.
+  if (refine && f.greedy.positions.length < bestFixed.positions.length) {
+    offer('anomaly-guided', f.greedy.positions, false);
+  }
+  const state = () => snapshot(floorFree, floorFixed, bestFree, bestFixed);
+  const shared = state();
+
+  // Extra chains start at the raw prefix (fixed) or full trace (free).
+  // Skip a block pass with exactly the same seed as the guided analysis.
+  // The fixed goal goes first since each success can help both goals.
+  for (const r of [fixed, free]) {
+    const pinned = r === fixed, goal = pinned ? target : null;
+    const stats = r.evidence.stats;
+    const rawLength = pinned ? target.revisit : log.trace.ids.length;
+    for (const method of ['blocks', 'single']) {
+      const settled = pinned ? bestFixed.positions.length === floorFixed :
+        bestFree.positions.length === floorFree;
+      if (settled || !stats.limit) break;
+      if (method === 'blocks' && rawLength === stats.seedLength) continue;
+      // Use the larger of both upper bounds even for the free target.
+      // A compatible result might still help the fixed target.
+      if (refine && method === 'single') {
+        const minimum = singleCost(rawLength, bestFixed.positions.length);
+        if (minimum > stats.limit) {
+          skipped.push({ source:r.goal+'-single', minimum });
+          continue;
+        }
+      }
+      const next = reduce(log, { method, limit: stats.limit }, goal);
+      offer(r.goal + '-' + method, next.positions, pinned, next.stats.references);
+    }
+  }
+  const preLocal = state();
+  const comparison = { gap, operations:built.operations, attempts, shared };
+  if (refine) {
+    const spent = attempts.reduce((n,t) => n + (t.references ?? 0),0);
+    const cap = c.stats.limit;
+    const allowance = bestFixed.positions.length === floorFixed ? 0 :
+      Math.min(Math.floor(cap/8),4*cap-spent);
+    const result = trimFixed(log,target,bestFixed.positions,floorFixed,allowance);
+    if (result.positions.length < bestFixed.positions.length) offer('local', result.positions, true);
+    Object.assign(comparison, { skipped, preLocal, local:result.stats });
+  }
+  return { ...comparison, final:state(), bestFree, bestFixed };
+}
+return { compareGoals, singleCost, compareEvidence };
+})();
+
 modules['src/subsets.mjs'] = (() => {
 // An optional, tiny-input audit in the browser. No imports, no theorem or
 // pruning. Visit every subset of positions exactly once, including the empty
@@ -2510,10 +2995,12 @@ return { MAX_AUDIT, auditSubsets };
 
 modules['web/compute.mjs'] = (() => {
 const { analyze } = modules['src/analyze.mjs'];
+const { compareGoals } = modules['src/compare-goals.mjs'];
 const { auditSubsets } = modules['src/subsets.mjs'];
 
 function compute(task) {
   try {
+    if (task.type === 'goals') return { value:compareGoals(task.text,task.options) };
     if (task.type === 'audit') {
       const { pages, greedy, a, b, target, positions } = task;
       return { value: {
@@ -2704,6 +3191,100 @@ function* formatResult(result, steps = false) {
 return { signed, describeSide, formatSteps, certainty, summary, formatResult };
 })();
 
+modules['src/compare-format.mjs'] = (() => {
+const { summary, formatSteps, signed } = modules['src/format.mjs'];
+const { replay } = modules['src/replay.mjs'];
+const { subsequence } = modules['src/input.mjs'];
+
+const methodNames = {
+  anomaly: '自由目标原解', crossing: '固定目标原解', gap: '装入间隔重建',
+  'anomaly-guided': '自由中间解', local: '联合删除',
+  'anomaly-blocks': '自由分块', 'anomaly-single': '自由逐项',
+  'crossing-blocks': '固定分块', 'crossing-single': '固定逐项',
+};
+
+function comparisonSummary({ free, fixed, comparison }) {
+  const external = item => ({ ...item, positions: Array.from(item.positions, p => p+1) });
+  return {
+    schema: 'cachescope/compare/2',
+    free: summary(free),
+    fixed: fixed && summary(fixed),
+    comparison: comparison && {
+      ...comparison,
+      local: { ...comparison.local, cuts: comparison.local.cuts.map(row => row.map(i => i+1)) },
+      attempts: comparison.attempts.map(external),
+      bestFree: external(comparison.bestFree),
+      bestFixed: external(comparison.bestFixed),
+    },
+  };
+}
+
+function lengthLabel({ floor, upper }) {
+  return floor === upper ? `已证最短 ${floor} 项` : `最短长度在 [${floor}, ${upper}] 项内`;
+}
+
+function extraLabel([low, high]) {
+  if (low === high) return low === 0 ? '保留原反超无需多留访问。' :
+    `保留原反超恰好多留 ${low} 项。`;
+  return `保留原反超至少多留 ${low} 项，至多多留 ${high} 项。`;
+}
+
+function list(values) {
+  return values.length <= 48 ? values.join(' ') :
+    values.slice(0,24).join(' ') + ' … ' + values.slice(-12).join(' ') + '（--json 可看完整记录）';
+}
+
+function* formatComparison({ free, fixed, comparison }, steps = false) {
+  const { a, b, delta, fifo, original } = free;
+  yield `原记录 ${original.trace.ids.length} 项，冷启动 FIFO ${a}→${b} 框，缺页 ${fifo[a-1]}→${fifo[b-1]}，Δ = ${signed(delta)}。`;
+  if (!comparison) {
+    yield '所选容量对没有总量异常，无法比较两种目标。';
+    if (steps) yield* formatSteps(original);
+    return;
+  }
+  const { final, bestFree, bestFixed, attempts, gap, operations } = comparison;
+  const event = fixed.evidence.target;
+  yield `固定页 ${event.page} 的原位，小侧装入 ${event.smallLoad}，大侧装入 ${event.largeLoad}，逐出 ${event.eviction}，首次反超 ${event.revisit}。`;
+  yield extraLabel(final.extra);
+  if (gap && gap.lower > fixed.evidence.floor) {
+    const why = gap.bridges === null ? '大侧装入无可配对的旧小侧装入' :
+      `可用页种数 ${gap.width}，两段可共用 ${gap.bridges} 种`;
+    yield `根据装入间隔，${why}，固定目标至少 ${gap.lower} 项（docs/gap.md）。`;
+  }
+  if (steps) {
+    yield '原记录逐步回放（括号内为累计缺页）';
+    yield* formatSteps(original);
+  }
+  for (const [goal, name, best, range] of [
+    [free, '仅复现异常', bestFree, final.free],
+    [fixed, '保留原反超', bestFixed, final.fixed],
+  ]) {
+    const { positions, small, large, event, source } = best;
+    const e = goal.evidence;
+    yield `${name} · ${lengthLabel(range)}。单独求解 [${e.floor}, ${e.positions.length}]，采用${methodNames[source]}。`;
+    yield `证据 ${positions.length} 项，重新冷启动缺页 ${small}→${large}，页 ${event.page} 首次反超于原第 ${event.revisit} 项。`;
+    yield '原下标（从 1 起） ' + list(Array.from(positions, p => p+1));
+    yield '页号 ' + list(Array.from(positions, p => original.trace.labels[original.trace.ids[p]]));
+    yield `单独求解试删重放 ${e.stats.references}/${e.stats.limit} 项，搜索 ${e.search.states+e.search.bindings}/${e.search.limit} 次。`;
+    if (steps) yield* formatSteps(replay(subsequence(original.trace, positions), a, b));
+  }
+  yield `额外装入间隔重建 ${operations}/${fixed.evidence.search.limit} 次。`;
+  for (const trial of attempts) {
+    if (trial.references !== null) {
+      yield `额外${methodNames[trial.source]}重放 ${trial.references}/${free.evidence.stats.limit} 项，得到 ${trial.positions.length} 项。`;
+    }
+  }
+  for (const item of comparison.skipped) {
+    yield `跳过${methodNames[item.source]}，要缩短至少需重放 ${item.minimum} 项，超过单份预算。`;
+  }
+  const local = comparison.local;
+  if (local.limit) {
+    yield `利用试删余额联合删除，检查 ${local.references}/${local.limit} 个前缀位置，成功 ${local.improvements} 轮。`;
+  }
+}
+return { methodNames, comparisonSummary, lengthLabel, extraLabel, formatComparison };
+})();
+
 modules['web/helpers.mjs'] = (() => {
 const $ = (id) => document.getElementById(id);
 
@@ -2872,10 +3453,11 @@ function connectForm({ onSubmit, onEdit }) {
   function run(previous = null) {
     invalidate('正在扫描容量并核验记录…');
     try {
-      const spec = $('sample').value === 'matrix' ? {
+      const name = $('sample').value;
+      const spec = name === 'matrix' ? {
         n: readInt('dimension'), page: readInt('elements'), order: $('order').value,
-      } : null;
-      if (spec) $('trace').value = matrixText(spec);
+      } : name === 'transpose' ? { order:'tile' } : null;
+      if (name === 'matrix') $('trace').value = matrixText(spec);
       const settings = options();
       markBusy(true);
       onSubmit($('trace').value, settings, spec, previous);
@@ -2916,7 +3498,7 @@ function connectForm({ onSubmit, onEdit }) {
   }
 
   function load(name) {
-    configure(name);
+    configure(name, name === 'transpose' ? '59×14 转置 · 每页 20 元素' : undefined);
     $('keep').checked = false;
     if (name === 'custom') {
       invalidate();
@@ -2925,8 +3507,9 @@ function connectForm({ onSubmit, onEdit }) {
       return;
     }
     resetBudgets();
+    if (name === 'joint') $('search').value = 0;
     pairMode(name === 'budget' ? [48,70] : null);
-    $('maximum').value = name === 'matrix' ? 24 : name === 'budget' ? 70 : 8;
+    $('maximum').value = ({matrix:24, transpose:32, budget:70})[name] ?? 8;
     if (name === 'matrix') {
       $('dimension').value = 18;
       $('elements').value = 8;
@@ -3041,7 +3624,8 @@ function takeaway(r) {
     return '扫描范围内没有扩容异常。改换记录，或手动指定两个容量逐步比较。';
   }
   if (e.status === 'partial' || e.status === 'single') {
-    const reason = e.search.stop === 'depth' ? '达到深度上限' : '搜索预算用尽';
+    const reason = !e.search.limit ? '已关闭精确搜索' :
+      e.search.stop === 'depth' ? '达到深度上限' : '搜索预算用尽';
     return `${reason}，${e.target ? '此条件下的' : ''}最短长度仍在 ${e.floor}～${e.positions.length} 项之间。${e.status === 'partial' ? '单删未查完。' : '单删已查完。'}`;
   }
   if (e.target) return `保留原反超时，${e.positions.length} 项已证最短。` +
@@ -3093,38 +3677,47 @@ function diagnosis(r, views, select, previous) {
   const heading = $('verdict');
   heading.replaceChildren(
     node('b', '', `${a} → ${b} 框`),
-    node('span', '', delta === 0 ? '，两边缺页均为 ' : `，缺页从 ${number(fifo[a-1])} 次${phrase} `),
+    node('span', '', delta === 0 ? '，原记录两边缺页均为 ' : `，原记录缺页从 ${number(fifo[a-1])} 次${phrase} `),
     node('b', delta > 0 ? 'positive' : '', number(fifo[b-1]) + ' 次'),
     node('span', 'delta-pill' + (delta > 0 ? ' up' : ''), 'Δ ' + signed(delta))
   );
-  const stages = $('stages');
-  const all = Object.values(views);
-  show('stages', all.length > 1);
-  stages.replaceChildren();
-  for (const view of all) {
-    if (view.id !== 'raw') stages.append(node('span', 'stage-arrow', '→'));
-    const stage = button('', 'stage', () => select(view.id));
-    stage.id = 'stage-' + view.id;
-    const left = node('span', 'stage-data');
-    left.append(node('span', 'stage-name', view.title), node('strong', '', number(view.log.trace.ids.length)), ' 项');
-    const right = node('span', 'stage-description');
-    if (view.id === 'final') right.textContent = evidence.status === 'exact' && evidence.target
-      ? '条件下最短' : kind(evidence.status);
-    else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';
-    else right.textContent = '全部访问';
-    stage.append(left, right);
-    stages.append(stage);
-  }
+  renderStages(views, select);
+  show('compare-goals', Boolean(evidence));
   put('takeaway', takeaway(r));
   const back = evidence && recoveredPositions(evidence);
   if (!evidence?.target && back?.length === 1) {
     const at = back[0] + 1;
     $('takeaway').append(' ', button('原第 ' + at + ' 项', 'inline-step', () => select('raw',at)), '。');
   }
-  put('inspect-label', evidence && all.length > 1 ? '对照删法' : '核验结果');
+  put('inspect-label', evidence && views.final ? '对照删法' : '核验结果');
   explainGoal(r,previous);
 }
-return { makeViews, recoveredPositions, diagnosis };
+
+function renderStages(views, select) {
+  const stages = $('stages');
+  const all = Object.values(views);
+  show('stages', all.length > 1);
+  stages.classList.toggle('paired',Boolean(views.fixed));
+  stages.replaceChildren();
+  for (const view of all) {
+    if (!views.fixed && view.id !== 'raw') stages.append(node('span', 'stage-arrow', '→'));
+    const stage = button('', 'stage', () => select(view.id));
+    stage.id = 'stage-' + view.id;
+    const left = node('span', 'stage-data');
+    left.append(node('span', 'stage-name', view.title), node('strong', '', number(view.log.trace.ids.length)), ' 项');
+    const right = node('span', 'stage-description');
+    if (view.range) {
+      const { floor, upper } = view.range;
+      right.textContent = floor === upper ? '已证最短' : `最短 ${floor}～${upper} 项`;
+    } else if (view.id === 'final') right.textContent = view.status === 'exact' && view.target
+      ? '条件下最短' : kind(view.status);
+    else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';
+    else right.textContent = '全部访问';
+    stage.append(left, right);
+    stages.append(stage);
+  }
+}
+return { makeViews, recoveredPositions, diagnosis, renderStages };
 })();
 
 modules['web/curve.mjs'] = (() => {
@@ -3228,10 +3821,35 @@ function renderCurve(r, compare) {
 return { renderCurve };
 })();
 
+modules['web/transpose.mjs'] = (() => {
+// Inverse indexing for examples/transpose.txt (tile-59-14-20).
+// Decode each source position in O(1), including the last partial tiles.
+// A and B each start on a page boundary. See experiments/workloads.cpp.
+function transposeAccess(step) {
+  const n = 59, m = 14, tile = 8, perPage = 20;
+  if (!Number.isInteger(step) || step < 1 || step > 2*n*m) {
+    throw new RangeError('原访问步号超出这条分块转置记录。');
+  }
+  const cell = Math.floor((step-1)/2);
+  const row0 = Math.floor(cell/(tile*m))*tile;
+  const height = Math.min(tile,n-row0);
+  const base = cell-row0*m;
+  const col0 = Math.floor(base/(tile*height))*tile;
+  const width = Math.min(tile,m-col0);
+  const index = base-col0*height;
+  const i = row0 + Math.floor(index/width);
+  const j = col0 + index%width;
+  return step%2 ? {name:'A',row:i,col:j,id:Math.floor((i*m+j)/perPage)}
+    : {name:'B',row:j,col:i,id:Math.ceil(n*m/perPage)+Math.floor((j*n+i)/perPage)};
+}
+return { transposeAccess };
+})();
+
 modules['web/playback.mjs'] = (() => {
 const { frame } = modules['src/replay.mjs'];
 const { signed } = modules['src/format.mjs'];
 const { accessAt } = modules['src/matrix.mjs'];
+const { transposeAccess } = modules['web/transpose.mjs'];
 const { $, put, show, number, node, button, origin, label, readInt } = modules['web/helpers.mjs'];
 
 // Rebuild only the visible columns. The full log can have 100,000 steps.
@@ -3396,19 +4014,20 @@ function playback() {
   }
   function linkOrigin(row) {
     const link = $('origin-link');
-    const final = context.views.final;
-    show('origin-link', Boolean(final));
-    if (!final) return;
+    const { goal, views } = context;
+    show('origin-link', Boolean(views[goal]));
+    if (!views[goal]) return;
     link.disabled = false;
     if (view.id !== 'raw') {
       link.textContent = `查看原第 ${row.original} 项 ↗`;
       link.onclick = () => choose('raw', row.original);
       return;
     }
-    const pos = context.toFinal[step-1];
-    link.textContent = pos ? `查看证据第 ${pos} 步 ↗` : '证据未保留此项';
+    const pos = context.indices[goal][step-1];
+    const name = goal === 'final' ? '证据' : goal === 'free' ? '自由证据' : '固定证据';
+    link.textContent = pos ? `查看${name}第 ${pos} 步 ↗` : `${name}未保留此项`;
     link.disabled = !pos;
-    link.onclick = pos ? () => choose('final',pos) : null;
+    link.onclick = pos ? () => choose(goal,pos) : null;
   }
   function display(t) {
     const { log } = view;
@@ -3429,8 +4048,9 @@ function playback() {
     put('length','/ ' + number(n));
     put('at-step',`第 ${step} 步 · 访问页 `);
     put('page',row.page);
-    const item = spec && accessAt(spec, row.original);
-    put('operation', item ? `${item.name === 'C' ? '写' : '读'} ${item.name}[${item.row},${item.col}]` : '');
+    const item = spec?.order === 'tile' ? transposeAccess(row.original) : spec && accessAt(spec, row.original);
+    const write = item && (item.name === 'C' || (spec.order === 'tile' && item.name === 'B'));
+    put('operation', item ? `${write ? '写' : '读'} ${item.name}[${item.row},${item.col}]` : '');
     put('delta', '累计 Δ ' + signed(row.delta));
     $('delta').className = row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : '';
     linkOrigin(row);
@@ -3446,6 +4066,9 @@ function playback() {
   function choose(id, at) {
     const { views } = context;
     view = views[id] ?? views.raw;
+    // Returning from the original must target the selected witness, even
+    // when both goals have equally long but different subsequences.
+    if (context.indices[view.id]) context.goal = view.id;
     const { log } = view;
     for (const key of Object.keys(views)) {
       $('stage-' + key).setAttribute('aria-pressed', String(key === view.id));
@@ -3455,14 +4078,18 @@ function playback() {
     explainEvent(view, jump);
     jump(at ?? log.firstCross ?? log.firstSplit ?? log.trace.ids.length);
   }
-  function load(result, views, spec) {
+  function load(result, views, spec, resume) {
     expanded = false;
-    const toFinal = new Uint32Array(result.original.trace.ids.length);
-    result.evidence?.positions.forEach((p,i) => { toFinal[p] = i+1; });
+    const indices = {};
+    for (const id of ['final','free','fixed']) {
+      if (!views[id]) continue;
+      const map = indices[id] = new Uint32Array(result.original.trace.ids.length);
+      views[id].positions.forEach((p,i) => { map[p] = i+1; });
+    }
     const widest = result.original.trace.labels.reduce((w,p) => Math.max(w,String(p).length), 1);
-    context = { result, views, spec, toFinal, widest };
+    context = { result, views, spec, indices, goal:views.fixed ? 'fixed' : 'final', widest };
     $('output').style.setProperty('--digits',widest);
-    choose(views.final ? 'final' : 'raw');
+    choose(resume?.id ?? context.goal,resume?.step);
   }
   function clear() {
     stop();
@@ -3516,7 +4143,7 @@ function playback() {
     if (lastWidth !== width && view && !$('output').hidden) display(step);
     lastWidth = width;
   }).observe($('timeline'));
-  return { load, clear, choose, stop };
+  return { load, clear, choose, stop, position:() => ({id:view.id,step}) };
 }
 return { playback };
 })();
@@ -3771,8 +4398,181 @@ function openComparison(r, views, choose) {
 return { openComparison };
 })();
 
+modules['web/goals.mjs'] = (() => {
+const { inspectSelection } = modules['src/analyze.mjs'];
+const { lengthLabel, methodNames } = modules['src/compare-format.mjs'];
+const { $, put, show, node, button, number } = modules['web/helpers.mjs'];
+const { renderStages } = modules['web/diagnosis.mjs'];
+const { runTask } = modules['web/compute.mjs'];
+
+function viewsFor(pair, raw) {
+  const { free, comparison:c } = pair;
+  function witness(id,title,w) {
+    const own = pair[id].evidence;
+    // An additional solution has its own FIFO history and reuse distances.
+    // Never borrow the single-goal replay simply because the lengths match.
+    const data = w.positions === own.positions ? own : inspectSelection(free,w.positions);
+    return {id,title,range:c.final[id],positions:w.positions,
+      log:data.log,explanation:data.explanation,lru:data.lru};
+  }
+  return {raw,free:witness('free','仅复现异常',c.bestFree),
+    fixed:witness('fixed','保留原反超',c.bestFixed)};
+}
+
+function headline([lo,hi]) {
+  if (lo !== hi) return `保留原反超要多留 ${number(lo)}～${number(hi)} 项，差值未定。`;
+  return lo ? `保留原反超恰好多留 ${number(lo)} 项。` : '两种最短长度相同，保留原反超无需多留。';
+}
+
+function events(c,select) {
+  const line = $('goal-events');
+  const jump = (e,id) => button(`原第 ${number(e.revisit)} 项（页 ${e.page}）`,'inline-step',() => select(id));
+  const x = c.bestFree.event, y = c.bestFixed.event;
+  line.replaceChildren();
+  if (c.bestFree.fixed) {
+    line.append('两份证据都保留了 ',jump(y,'fixed'),' 的首次反超，装入和逐出也在原位。');
+  } else if (x.revisit === y.revisit) {
+    line.append('两份证据都在 ',jump(y,'fixed'),' 反超。自由证据未保留全部原条件。');
+  } else {
+    line.append('自由证据在 ',jump(x,'free'),' 反超。固定证据保留 ',jump(y,'fixed'),' 的首次反超。');
+  }
+}
+
+function explain(pair,select) {
+  const {free,fixed,comparison:c} = pair;
+  const {bestFixed, final, gap, local} = c;
+  const box = $('goal-methods');
+  box.replaceChildren();
+  function note(title,text) {
+    const row = node('p');
+    row.append(node('b','',title),text);
+    box.append(row);
+  }
+
+  const {smallLoad:s,largeLoad:b,eviction:e,revisit:t} = bestFixed.event;
+  const history = node('p');
+  history.append(node('b','','固定条件'),'同一页在原记录中');
+  const pin = i => button(`第 ${number(i)} 项`,'inline-step',() => select('raw',i));
+  if (s === b) history.append(' ',pin(s),' 同时装入两侧');
+  else history.append(' ',pin(s),' 装入小侧，',pin(b),' 装入大侧');
+  history.append('，',pin(e),' 从大侧逐出，',pin(t),' 重访。重访必须是证据末步，且此前累计差从未为正。');
+  box.append(history);
+
+  for (const [r,key,title] of [[free,'free','自由'],[fixed,'fixed','固定']]) {
+    const w = r.evidence, f = final[key];
+    const interval = w.floor === w.positions.length ? `最短 ${w.floor} 项` : `最短在 ${w.floor}～${w.positions.length} 项内`;
+    note(title,`单独求解${interval}。比较后采用${methodNames[f.source]}，${lengthLabel(f)}。`);
+  }
+  if (gap && gap.lower > fixed.evidence.floor) {
+    const why = gap.bridges === null ? '大侧这次装入没有可配对的旧装入' :
+      `两次装入之间，至多 ${gap.width} 个不同页能在大侧缺页。另有 ${gap.bridges} 种候选页可在间隔前后都出现`;
+    note('装入间隔',`${why}。由此得到固定目标下界 ${gap.lower} 项，计数证明见 docs/gap.md。`);
+  }
+  const x = final.free, y = final.fixed;
+  const [lo,hi] = final.extra;
+  if (x.floor === x.upper && y.floor === y.upper) {
+    note('最短长度差',`固定 ${y.upper} − 自由 ${x.upper} = ${lo} 项。`);
+  } else {
+    note('最短长度差',`固定证据也满足自由目标。下端为 max(0, ${y.floor} − ${x.upper}) = ${lo}，`+
+      `上端为 ${y.upper} − ${x.floor} = ${hi}。卡片上的项数是已找到的证据长度。`);
+  }
+  const cap = fixed.evidence.stats.limit, search = fixed.evidence.search.limit;
+  note('单独求解',`每个目标最多重放 ${number(cap)} 项、搜索 ${number(search)} 次。`);
+  const spent = c.attempts.reduce((n,a) => n + (a.references ?? 0),0);
+  note('额外试验',`间隔重建 ${number(c.operations)} / ${number(search)} 次。`+
+    `分块和逐项另重放 ${number(spent)} 项，联合删除处理 ${number(local.references)} 个前缀位置，`+
+    `两者共用至多 ${number(4*cap)} 项额度。`);
+  for (const choice of c.skipped) {
+    note('跳过'+methodNames[choice.source],`即使每次都删成功，也至少要重放 ${number(choice.minimum)} 项，超过单份预算。`);
+  }
+  if (local.limit) {
+    const active = local.cuts.reduce((n,row) => n+row.length,0);
+    const extra = c.preLocal.fixed.upper - y.upper - active;
+    const cuts = local.improvements === 1 && active
+      ? `主动删掉原第 ${local.cuts[0].map(i=>number(i+1)).join('、')} 项`
+      : `主动删掉 ${active} 项`;
+    const result = local.improvements ? `成功 ${local.improvements} 轮，${cuts}，另跳过 ${extra} 项双命中。`
+      : '没有找到更短的证据。';
+    note('联合删除',result+
+      `使用 ${number(local.references)} / ${number(local.limit)} 个前缀位置。`+
+      (local.exhausted ? '这一步已用完预算。' : ''));
+  }
+}
+
+function displayMode(mode) {
+  show('single-note',mode === 'single');
+  show('goal-status',mode !== 'single');
+  show('dual-note',mode === 'paired');
+  show('replay-panel',mode !== 'pending');
+  $('goal-details').open = false;
+  $('output').setAttribute('aria-busy',String(mode === 'pending'));
+  put('return-single',mode === 'pending' ? '取消比较' : '返回单独分析');
+}
+
+// This controller lives for exactly one input and one selected capacity
+// pair. Editing the form invalidates it along with the main calculation.
+function connectGoals(task, result, views, spec, player, setExport) {
+  let cancel, saved, cache;
+  displayMode('single');
+  show('goal-error',false);
+  function restore() {
+    cancel?.();
+    cancel = null;
+    player.stop();
+    displayMode('single');
+    renderStages(views,player.choose);
+    player.load(result,views,spec,saved);
+    setExport();
+    $('compare-goals').focus({preventScroll:true});
+  }
+  function showPair(pair) {
+    const c = pair.comparison;
+    displayMode('paired');
+    put('goal-message',headline(c.final.extra));
+    renderStages(cache.views,player.choose);
+    events(c,player.choose);
+    explain(pair,player.choose);
+    player.load(result,cache.views,spec);
+    setExport(pair);
+  }
+  $('compare-goals').onclick = () => {
+    saved = player.position();
+    player.stop();
+    show('goal-error',false);
+    displayMode('pending');
+    show('stages',false);
+    put('goal-message','正在分别求解，再核对额外候选…');
+    $('export').disabled = true;
+    $('return-single').focus({preventScroll:true});
+    if (cache) return showPair(cache.pair);
+    cancel = runTask({type:'goals',...task},({value,error}) => {
+      cancel = null;
+      if (error || !value.comparison) {
+        restore();
+        put('goal-error',error || '未找到可比较的异常，请重新分析。');
+        show('goal-error',true);
+        return;
+      }
+      cache = {pair:value,views:viewsFor(value,views.raw)};
+      showPair(value);
+    });
+  };
+  $('return-single').onclick = restore;
+  return () => {
+    cancel?.();
+    cache = null;
+    $('return-single').onclick = $('compare-goals').onclick = null;
+    $('goal-events').replaceChildren();
+    $('goal-methods').replaceChildren();
+    displayMode('single');
+  };
+}
+return { connectGoals };
+})();
+
 modules['web/app.mjs'] = (() => {
 const { summary } = modules['src/format.mjs'];
+const { comparisonSummary } = modules['src/compare-format.mjs'];
 const { $, put, show, download } = modules['web/helpers.mjs'];
 const { runTask } = modules['web/compute.mjs'];
 const { connectForm } = modules['web/form.mjs'];
@@ -3780,15 +4580,35 @@ const { diagnosis, makeViews } = modules['web/diagnosis.mjs'];
 const { renderCurve } = modules['web/curve.mjs'];
 const { playback } = modules['web/playback.mjs'];
 const { openComparison } = modules['web/compare.mjs'];
+const { connectGoals } = modules['web/goals.mjs'];
+
+function exportButton(r, pair) {
+  const label = pair ? '导出比较 JSON' : '导出 JSON';
+  put('export-label',label);
+  $('export').setAttribute('aria-label',label);
+  $('export').title = pair ? '导出两份单独报告和比较结果，含全部页号' : '导出完整页号、贪心下标和证据';
+  $('export').disabled = false;
+  $('export').onclick = () => {
+    const report = pair ? comparisonSummary(pair) : summary(r);
+    download(`CacheScope-${r.a}-${r.b}${pair ? '-compare' : ''}.json`,
+      JSON.stringify(report,null,2)+'\n','application/json');
+  };
+}
 
 function start() {
   const player = playback();
   let cancel = null;
+  let disposeGoals = null;
   const form = connectForm({
     onEdit(message) {
       cancel?.();
+      disposeGoals?.();
+      disposeGoals = null;
       player.clear();
       $('export').disabled = true;
+      put('export-label','导出 JSON');
+      $('export').setAttribute('aria-label','导出 JSON');
+      $('export').title = '运行分析后可导出完整报告';
       $('export').onclick = $('inspect').onclick = null;
       show('output', false);
       show('chart-panel', false);
@@ -3811,9 +4631,8 @@ function start() {
           player.stop();
           openComparison(r, views, player.choose);
         };
-        $('export').disabled = false;
-        $('export').onclick = () => download(`CacheScope-${r.a}-${r.b}.json`,
-          JSON.stringify(summary(r), null, 2) + '\n', 'application/json');
+        exportButton(r);
+        disposeGoals = connectGoals({text,options},r,views,spec,player,pair => exportButton(r,pair));
       });
     },
   });

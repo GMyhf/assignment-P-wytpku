@@ -43,7 +43,7 @@
           <svg class="icon"><use href="#i-help"/></svg><span>使用说明</span>
         </button>
         <button class="outline" id="export" title="导出完整页号、贪心下标和证据" aria-label="导出核验 JSON" disabled>
-          <svg class="icon"><use href="#i-down"/></svg><span>导出 JSON</span>
+          <svg class="icon"><use href="#i-down"/></svg><span id="export-label">导出 JSON</span>
         </button>
       </div>
     </div>
@@ -66,6 +66,8 @@
           <option value="two-turns">搜索 · 达不到通用下界</option>
           <option value="tie">平局 · 中途反超又追平</option>
           <option value="matrix">实验 · 矩阵乘法</option>
+          <option value="transpose">实算 · 分块转置</option>
+          <option value="joint">联删 · 两项一起删</option>
           <option value="budget">压力 · 搜索预算不足</option>
           <option value="custom">自定义记录</option>
         </select>
@@ -102,7 +104,7 @@
             <label>删减重放上限<input id="limit" inputmode="numeric" value="2000000"></label>
             <label>搜索操作上限<input id="search" inputmode="numeric" value="250000"></label>
           </div>
-          <p class="hint">最多重放 2,000 万项、搜索 200 万次。填 0 可关闭相应试验。用完预算仍会验证有效性。</p>
+          <p class="hint">单份最多重放 2,000 万项、搜索 200 万次。填 0 关闭相应试验。比较两种目标要分别求解，还可用最多四份重放和一份搜索预算。</p>
           <button class="link" id="defaults">恢复默认预算</button>
         </div>
         <p class="error" role="alert" id="error" hidden></p>
@@ -132,17 +134,34 @@
             <span class="hint" id="meta"></span>
           </div>
           <h1 id="verdict" aria-live="polite"></h1>
-          <div id="stages" role="group" aria-label="选择回放记录"></div>
-          <div class="row evidence-note">
-            <p id="takeaway"></p>
-            <button id="inspect" class="link"><svg class="icon"><use href="#i-compare"/></svg><span id="inspect-label">对照删法</span><svg class="icon"><use href="#i-arrow"/></svg></button>
+          <div id="goal-status" class="row" hidden>
+            <p id="goal-message" role="status"></p>
+            <button class="outline" id="return-single">返回单独分析</button>
           </div>
-          <div class="row" id="event-goal" hidden>
-            <p id="event-text"></p>
-            <button class="outline" id="switch-goal"></button>
+          <div id="stages" role="group" aria-label="选择回放记录"></div>
+          <div id="single-note">
+            <p class="error" role="alert" id="goal-error" hidden></p>
+            <div class="row evidence-note">
+              <p id="takeaway"></p>
+              <div class="row tools">
+                <button id="inspect" class="link"><svg class="icon"><use href="#i-compare"/></svg><span id="inspect-label">对照删法</span></button>
+                <button id="compare-goals" class="link" title="分别求解自由与固定目标。另用至多四份重放和一份搜索预算，可随时取消。">比较两种目标<svg class="icon"><use href="#i-arrow"/></svg></button>
+              </div>
+            </div>
+            <div class="row" id="event-goal" hidden>
+              <p id="event-text"></p>
+              <button class="outline" id="switch-goal"></button>
+            </div>
+          </div>
+          <div id="dual-note" hidden>
+            <p id="goal-events"></p>
+            <details id="goal-details">
+              <summary>核对最短长度、解的来源与追加预算</summary>
+              <div id="goal-methods"></div>
+            </details>
           </div>
         </section>
-        <section class="card replay" aria-labelledby="play-title">
+        <section class="card replay" id="replay-panel" aria-labelledby="play-title">
           <div class="row play-top">
             <div class="row inline"><h2 id="play-title">双队列回放</h2><span class="tag" id="play-mode"></span><span class="summary-totals" id="play-total"></span></div>
             <button class="link" id="origin-link"></button>
@@ -191,11 +210,12 @@
       <p>选“贪心”或“证据”时，两条队列都会从空开始。原位从 1 起，只说明页从哪里来。点原位链接能在两次执行间对照。同一项可能从命中变成缺页。</p>
       <h3>要保留原来的反超吗？</h3>
       <p>默认只保留整条记录的大侧缺页更多这个性质，可能换一页或换一次访问。选择“保留原反超”会让证据在原来首次反超的重访步结束，并保留该页最近装入两侧队列和被大侧淘汰的原位置。此时只比较符合这个条件的解。试试“取舍”示例，查看 12 项与 15 项的差别。</p>
+      <p>点“比较两种目标”查看两种最短长度之差。两份单独求解各使用当前预算。比较时还可用最多四份重放和一份搜索预算，核对可转用的解，尝试联合删除。只要长度未定，就看显示的上下界。点三个长度可切换回放，“导出比较 JSON”包含两份原报告和追加结果。“返回单独分析”可恢复原来的回放位置。</p>
       <h3>试一试为什么不能只删</h3>
       <p>打开“对照删法”，查看逐项删除的结果，或手动组合保留的下标。短记录还能另行遍历全部子集。达到通用下界或搜尽更短层才标记“已证最短”。单删不可约只说明再删任何一项都会失效。</p>
       <h3>换成自己的输入</h3>
       <p>粘贴或导入 UTF-8 纯文本。页号为 0～4294967295 的整数，用空格、换行、英文或中文逗号分隔。最多 100,000 项、2,000,000 个 UTF-16 代码单元，容量范围为 1～128 框。按 Ctrl / ⌘ + Enter 重新分析。</p>
-      <p>自动选择且上限为 8 框时，导入文件会把上限提高到 32 框以检查更多容量。选内置示例时会恢复示例的容量和默认预算。矩阵实验的行列编号从 0 起。</p>
+      <p>自动选择且上限为 8 框时，导入文件会把上限提高到 32 框以检查更多容量。选示例时会恢复示例的容量和预算。“联删”示例将搜索设为 0，以便看清两项一起删的效果。矩阵乘法和分块转置的行列编号从 0 起。转置按 8×8 小块读 59×14 的 A，写入 14×59 的 B，每页 20 个元素。</p>
       <p>全部计算在当前设备内完成，不保存历史输入。导出 JSON 含完整数值页号，可用仓库的 <code>python3 tools/verify.py</code> 独立复查。请只分享允许公开的记录。</p>
       <p class="hint">经典样例和现象见 Bélády 等（1969）及 Fornai 与 Iványi（2010）。项目 README 记录来源、模型、证明和 AI 协作范围。</p>
     </div>

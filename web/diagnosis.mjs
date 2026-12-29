@@ -29,7 +29,8 @@ function takeaway(r) {
     return '扫描范围内没有扩容异常。改换记录，或手动指定两个容量逐步比较。';
   }
   if (e.status === 'partial' || e.status === 'single') {
-    const reason = e.search.stop === 'depth' ? '达到深度上限' : '搜索预算用尽';
+    const reason = !e.search.limit ? '已关闭精确搜索' :
+      e.search.stop === 'depth' ? '达到深度上限' : '搜索预算用尽';
     return `${reason}，${e.target ? '此条件下的' : ''}最短长度仍在 ${e.floor}～${e.positions.length} 项之间。${e.status === 'partial' ? '单删未查完。' : '单删已查完。'}`;
   }
   if (e.target) return `保留原反超时，${e.positions.length} 项已证最短。` +
@@ -81,34 +82,43 @@ export function diagnosis(r, views, select, previous) {
   const heading = $('verdict');
   heading.replaceChildren(
     node('b', '', `${a} → ${b} 框`),
-    node('span', '', delta === 0 ? '，两边缺页均为 ' : `，缺页从 ${number(fifo[a-1])} 次${phrase} `),
+    node('span', '', delta === 0 ? '，原记录两边缺页均为 ' : `，原记录缺页从 ${number(fifo[a-1])} 次${phrase} `),
     node('b', delta > 0 ? 'positive' : '', number(fifo[b-1]) + ' 次'),
     node('span', 'delta-pill' + (delta > 0 ? ' up' : ''), 'Δ ' + signed(delta))
   );
-  const stages = $('stages');
-  const all = Object.values(views);
-  show('stages', all.length > 1);
-  stages.replaceChildren();
-  for (const view of all) {
-    if (view.id !== 'raw') stages.append(node('span', 'stage-arrow', '→'));
-    const stage = button('', 'stage', () => select(view.id));
-    stage.id = 'stage-' + view.id;
-    const left = node('span', 'stage-data');
-    left.append(node('span', 'stage-name', view.title), node('strong', '', number(view.log.trace.ids.length)), ' 项');
-    const right = node('span', 'stage-description');
-    if (view.id === 'final') right.textContent = evidence.status === 'exact' && evidence.target
-      ? '条件下最短' : kind(evidence.status);
-    else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';
-    else right.textContent = '全部访问';
-    stage.append(left, right);
-    stages.append(stage);
-  }
+  renderStages(views, select);
+  show('compare-goals', Boolean(evidence));
   put('takeaway', takeaway(r));
   const back = evidence && recoveredPositions(evidence);
   if (!evidence?.target && back?.length === 1) {
     const at = back[0] + 1;
     $('takeaway').append(' ', button('原第 ' + at + ' 项', 'inline-step', () => select('raw',at)), '。');
   }
-  put('inspect-label', evidence && all.length > 1 ? '对照删法' : '核验结果');
+  put('inspect-label', evidence && views.final ? '对照删法' : '核验结果');
   explainGoal(r,previous);
+}
+
+export function renderStages(views, select) {
+  const stages = $('stages');
+  const all = Object.values(views);
+  show('stages', all.length > 1);
+  stages.classList.toggle('paired',Boolean(views.fixed));
+  stages.replaceChildren();
+  for (const view of all) {
+    if (!views.fixed && view.id !== 'raw') stages.append(node('span', 'stage-arrow', '→'));
+    const stage = button('', 'stage', () => select(view.id));
+    stage.id = 'stage-' + view.id;
+    const left = node('span', 'stage-data');
+    left.append(node('span', 'stage-name', view.title), node('strong', '', number(view.log.trace.ids.length)), ' 项');
+    const right = node('span', 'stage-description');
+    if (view.range) {
+      const { floor, upper } = view.range;
+      right.textContent = floor === upper ? '已证最短' : `最短 ${floor}～${upper} 项`;
+    } else if (view.id === 'final') right.textContent = view.status === 'exact' && view.target
+      ? '条件下最短' : kind(view.status);
+    else if (view.id === 'greedy') right.textContent = view.status === 'single' ? '单删不可约' : '仅验有效';
+    else right.textContent = '全部访问';
+    stage.append(left, right);
+    stages.append(stage);
+  }
 }
