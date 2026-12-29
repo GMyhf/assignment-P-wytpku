@@ -89,9 +89,17 @@ async function primary() {
   await click('#takeaway .inline-step');
   assert.equal(await el('#goto').inputValue(),'6');
   assert.equal(await el('.hit').count(),2);
+  assert.match(await text('#insight'),/两侧命中 · 页 3.*第 3 步.*小侧又缺 2 次.*大侧又缺 1 次/s);
   await click('#origin-link');
   assert.equal(await el('#goto').inputValue(),'4');
   assert.equal(await el('.miss').count(),2);
+  assert.match(await text('#insight'),/首次访问 · 页 3.*原第 3 项.*都已删去/s);
+  await click('#insight button');
+  assert.equal(await el('#goto').inputValue(),'3');
+  assert.equal(await el('#stage-raw').getAttribute('aria-pressed'),'true');
+  await click('#stage-final');
+  assert.equal(await el('#goto').inputValue(),'12');
+  await click('#first');
   await click('#last');
   await click('#left-queue .touched');
   assert.equal(await el('#goto').inputValue(),'7');
@@ -126,6 +134,7 @@ async function replay() {
   assert.equal(await el('#stages').isVisible(),false);
   await click('#first');
   assert.equal(await el('#prev').isDisabled(),true);
+  assert.match(await text('#insight'),/首次访问 · 页 1.*两侧都要装入/s);
   await page.keyboard.press('ArrowRight');
   assert.equal(await el('#goto').inputValue(),'2');
   await page.keyboard.press('ArrowLeft');
@@ -138,6 +147,16 @@ async function replay() {
   for (const [i,t] of [5,8,12].entries()) {
     await el('.milestone').nth(i).click();
     assert.equal(await el('#goto').inputValue(),String(t));
+    const reason = await text('#insight');
+    if (t === 5) assert.match(reason,/首次分岔 · 页 1.*第 1 步.*第 4 步.*大侧又缺 3 次/s);
+    if (t === 8) {
+      assert.match(reason,/首次仅大侧缺页 · 页 1.*第 5 步.*第 1 步.*第 7 步.*大侧命中不调序/s);
+      await shot('split');
+      await el('#insight button').last().click();
+      assert.equal(await el('#goto').inputValue(),'7');
+      assert.match(await text('#right-queue .action'),/淘汰 1/);
+    }
+    if (t === 12) assert.match(reason,/首次反超 · 页 5.*第 7 步.*第 11 步.*本步仅大侧缺页/s);
   }
   await chooseStep(11);
   assert.match(await text('#right-queue .action'),/淘汰 5/);
@@ -153,6 +172,7 @@ async function replay() {
   assert.match(await text('#delta'),/\+1/);
   await click('#last');
   assert.equal(await text('#delta'),'累计 Δ 0');
+  assert.match(await text('#insight'),/累计追平 · 页 2.*第 6 步.*第 9 步.*第 11 步/s);
   assert.equal((await exported('tie')).evidence,null);
   await example('two-turns');
   assert.match(await text('#takeaway'),/排除所有短于 16 项/);

@@ -47,6 +47,10 @@ export async function checkHistory({page, example, done, shot, size}) {
   await click('history-go');
   assert.equal(await el('goto').inputValue(),'4908');
   assert.equal(await text('delta'),'累计 Δ +1');
+  assert.match(await text('insight'),/再次反超 · 页 66.*第 4760 步.*第 4885 步.*第 4871 步/s);
+  await el('insight').locator('button').last().click();
+  assert.equal(await el('goto').inputValue(),'4871');
+  assert.match(await text('insight'),/两侧命中 · 页 66/s);
   await click('stage-final');
   await open();
   await step(50);

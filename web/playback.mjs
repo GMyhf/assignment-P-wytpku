@@ -2,6 +2,7 @@ import { frame } from '../src/replay.mjs';
 import { signed } from '../src/format.mjs';
 import { accessAt } from '../src/matrix.mjs';
 import { transposeAccess } from './transpose.mjs';
+import { showReason } from './reasons.mjs';
 import { openHistory } from './history.mjs';
 import { positiveRuns } from '../src/history.mjs';
 import { $, put, show, number, node, button, origin, label, readInt } from './helpers.mjs';
@@ -133,28 +134,6 @@ function landmarks(log, step, jump, inspect) {
   root.append(history);
 }
 
-function explainEvent(view, jump) {
-  const box = $('insight');
-  const { crossing: c, gains, losses } = view.explanation;
-  const { small, large } = view.log;
-  box.replaceChildren();
-  if (!c) {
-    box.append(node('b','','全程未反超'), node('span','',
-      `仅大侧缺页 ${number(gains)} 次，仅小侧缺页 ${number(losses)} 次。两边都缺或都中时，累计差保持不变。`));
-    return;
-  }
-  const tag = (step) => button('第 ' + step + ' 步', 'inline-step', () => jump(step));
-  const line = node('p');
-  if (c.smallLoad === c.largeLoad) line.append(tag(c.smallLoad), ' 两边同时装入。');
-  else line.append('小侧在 ', tag(c.smallLoad), '、大侧在 ', tag(c.largeLoad), ' 装入。');
-  line.append(`到重访前，小侧又缺 ${c.smallMisses} 次，未满 ${small.capacity} 次。大侧又缺 ${c.largeMisses} 次，`,
-    '已在 ', tag(c.eviction), ' 淘汰它。', tag(c.revisit), ' 重访，仅大侧缺页。');
-  box.append(node('b', '', '首次反超 · 页 ' + c.page), line);
-  if (view.log.firstCross < view.log.trace.ids.length) {
-    line.append(` 全程仅大侧缺 ${gains} 次，仅小侧缺 ${losses} 次。`);
-  }
-}
-
 function showDistance(view, step, a, b, jump) {
   const previous = view.lru.previous[step - 1];
   const d = view.lru.distance[step - 1];
@@ -239,6 +218,7 @@ export function playback() {
     show('expand-queues', left || right);
     put('expand-queues',expanded ? '收起页框' : '展开全部页框');
     $('expand-queues').setAttribute('aria-expanded',String(expanded));
+    showReason(view,row,context.views.raw,jump,choose);
     showDistance(view,step,r.a,r.b,jump);
   }
   function choose(id, at) {
@@ -253,7 +233,6 @@ export function playback() {
     }
     put('play-mode', view.id === 'raw' ? '原始记录' : view.title + ' · 冷启动');
     put('play-total', `总缺页 ${number(log.small.loads.length)} → ${number(log.large.loads.length)}`);
-    explainEvent(view, jump);
     jump(at ?? log.firstCross ?? log.firstSplit ?? log.trace.ids.length);
   }
   function load(result, views, spec, resume) {

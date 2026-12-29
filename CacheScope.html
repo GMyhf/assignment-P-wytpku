@@ -1047,6 +1047,7 @@ dialog::backdrop { background: rgb(19 43 54 / 42%); backdrop-filter: blur(3px); 
       <p>自动选择最终差值最大的正差容量对，平局时先选跨度较小的，再选小容量较小的。若没有正差，默认显示 3→4（上限不足时为 1→2）。设置里可指定任意两种容量。</p>
       <h3>再跟着页号走</h3>
       <p>点时间轴上的页，或用键盘 ← → 单步移动。每列的 Δ 是访问后的累计值。先看两边第一次命中结果不同，再看何时仅大侧缺页，最后找累计差第一次为正的位置。三件事可以发生在不同的步。</p>
+      <p>页框显示本步操作后的队列。下方按本步访问前的历史解释命中和缺页。装入后再缺满容量次，这页就被淘汰。点击说明中的步号可以核对装入、逐出和上次命中。</p>
       <p>点“全程 Δ”查看当前轨迹的累计缺页差。它可能多次转正又追平。可在各个正差段之间跳转，放大一段，再回到队列核对这一步。原记录和短证据各有独立的走势。</p>
       <p>选“贪心”或“证据”时，两条队列都会从空开始。原位从 1 起，只说明页从哪里来。点原位链接能在两次执行间对照。同一项可能从命中变成缺页。</p>
       <h3>要保留原来的反超吗？</h3>
@@ -4229,6 +4230,110 @@ function transposeAccess(step) {
 return { transposeAccess };
 })();
 
+modules['src/residence.mjs'] = (() => {
+// For one replay, previous[t-1] holds the previous visit to the same page
+// or 0. It is independent of the replacement policy. Step numbers start at 1.
+function linkLoads(side, previous) {
+  const load = new Uint32Array(previous.length+1);
+  for (let t = 1; t <= previous.length; ++t) {
+    const p = previous[t-1];
+    // If p was a hit it left its FIFO insertion time unchanged.
+    if (p) load[t] = side.prefix[p] > side.prefix[p-1] ? p : load[p];
+  }
+  return load;
+}
+
+function since(side, load, t) {
+  // Reconstruct the situation BEFORE the request at t, even on a miss
+  // that has reinserted this same page into the displayed queue.
+  const rank = side.prefix[load];
+  const misses = side.prefix[t-1] - rank;
+  const eviction = misses < side.capacity ? null : side.loads[rank+side.capacity-1]+1;
+  return {load,misses,eviction};
+}
+
+// This optional index belongs to one cold-start execution. In a witness
+// the previous visit may be different from the one at the source index.
+function residenceIndex(log, previous) {
+  if (log.trace.ids.length !== previous.length) throw new RangeError('上次访问表与轨迹长度不符。');
+  const left = linkLoads(log.small,previous);
+  const right = linkLoads(log.large,previous);
+  return function before(step) {
+    if (!Number.isInteger(step) || step < 1 || step > previous.length) {
+      throw new RangeError('请提供该轨迹中的有效步号。');
+    }
+    if (!previous[step-1]) return null;
+    return {
+      previous:previous[step-1],
+      small:since(log.small,left[step],step),
+      large:since(log.large,right[step],step),
+    };
+  };
+}
+return { residenceIndex };
+})();
+
+modules['web/reasons.mjs'] = (() => {
+const { residenceIndex } = modules['src/residence.mjs'];
+const { $, node, button, number } = modules['web/helpers.mjs'];
+
+const lookups = new WeakMap();
+
+function title(log, row) {
+  const { step, delta, small, large } = row;
+  if (step === log.firstCross) return '首次反超';
+  if (step === log.firstSplit) return '首次分岔';
+  if (step === log.firstGain) return '首次仅大侧缺页';
+  if (small.hit === large.hit) return small.hit ? '两侧命中' : '两侧缺页';
+  if (delta === 0) return '累计追平';
+  if (delta === 1 && small.hit) return '再次反超';
+  return small.hit ? '仅大侧缺页' : '仅小侧缺页';
+}
+
+// Queue tiles show the state AFTER the current request. Explain it from
+// the last insertion BEFORE this request, even if it just reloaded the page.
+function showReason(view, row, raw, jump, choose) {
+  const { log } = view;
+  if (!lookups.has(log)) lookups.set(log,residenceIndex(log,view.lru.previous));
+  const before = lookups.get(log)(row.step);
+  const box = $('insight'), line = node('p');
+  const name = before ? title(log,row) : '首次访问';
+  box.replaceChildren(node('b','',name+' · 页 '+row.page),line);
+  if (!before) {
+    const prior = raw.lru.previous[row.original-1];
+    if (prior) {
+      line.append('上一次访问是 ',
+        button('原第 '+prior+' 项','inline-step',()=>choose('raw',prior)),
+        '。此前对该页的访问都已删去，重放到这里才第一次遇到它，两侧都缺页。');
+    } else line.append('这条轨迹此前没有访问过它，两侧都要装入，累计差不变。');
+    return;
+  }
+
+  const tag = t => button('第 '+t+' 步','inline-step',()=>jump(t));
+  const { small, large, previous } = before;
+  if (small.load === large.load) line.append(tag(small.load),' 两侧同时装入。');
+  else line.append('小侧在 ',tag(small.load),'、大侧在 ',tag(large.load),' 装入。');
+  line.append('到本步前，');
+  for (const [side,cap,label] of [[small,log.small.capacity,'小侧'],[large,log.large.capacity,'大侧']]) {
+    line.append(label+'又缺 '+number(side.misses)+' 次，');
+    if (side.eviction) line.append('已在 ',tag(side.eviction),' 淘汰它。');
+    else line.append('未满 '+cap+' 次。');
+  }
+  if (previous > Math.max(small.load,large.load)) {
+    line.append('上次在 ',tag(previous),' 访问时，两侧命中不调序。');
+  } else if (small.load !== large.load) {
+    line.append('上次访问时，'+(previous === small.load ? '大侧' : '小侧')+'命中不调序。');
+  }
+  if (row.step === log.firstCross) {
+    line.append('本步仅大侧缺页。');
+    if (row.step === log.trace.ids.length) return;
+    const { gains, losses } = view.explanation;
+    line.append('全程仅大侧缺 '+number(gains)+' 次，仅小侧缺 '+number(losses)+' 次。');
+  }
+}
+return { showReason };
+})();
+
 modules['web/history-plot.mjs'] = (() => {
 const { number, shape } = modules['web/helpers.mjs'];
 const { signed } = modules['src/format.mjs'];
@@ -4461,6 +4566,7 @@ const { frame } = modules['src/replay.mjs'];
 const { signed } = modules['src/format.mjs'];
 const { accessAt } = modules['src/matrix.mjs'];
 const { transposeAccess } = modules['web/transpose.mjs'];
+const { showReason } = modules['web/reasons.mjs'];
 const { openHistory } = modules['web/history.mjs'];
 const { positiveRuns } = modules['src/history.mjs'];
 const { $, put, show, number, node, button, origin, label, readInt } = modules['web/helpers.mjs'];
@@ -4592,28 +4698,6 @@ function landmarks(log, step, jump, inspect) {
   root.append(history);
 }
 
-function explainEvent(view, jump) {
-  const box = $('insight');
-  const { crossing: c, gains, losses } = view.explanation;
-  const { small, large } = view.log;
-  box.replaceChildren();
-  if (!c) {
-    box.append(node('b','','全程未反超'), node('span','',
-      `仅大侧缺页 ${number(gains)} 次，仅小侧缺页 ${number(losses)} 次。两边都缺或都中时，累计差保持不变。`));
-    return;
-  }
-  const tag = (step) => button('第 ' + step + ' 步', 'inline-step', () => jump(step));
-  const line = node('p');
-  if (c.smallLoad === c.largeLoad) line.append(tag(c.smallLoad), ' 两边同时装入。');
-  else line.append('小侧在 ', tag(c.smallLoad), '、大侧在 ', tag(c.largeLoad), ' 装入。');
-  line.append(`到重访前，小侧又缺 ${c.smallMisses} 次，未满 ${small.capacity} 次。大侧又缺 ${c.largeMisses} 次，`,
-    '已在 ', tag(c.eviction), ' 淘汰它。', tag(c.revisit), ' 重访，仅大侧缺页。');
-  box.append(node('b', '', '首次反超 · 页 ' + c.page), line);
-  if (view.log.firstCross < view.log.trace.ids.length) {
-    line.append(` 全程仅大侧缺 ${gains} 次，仅小侧缺 ${losses} 次。`);
-  }
-}
-
 function showDistance(view, step, a, b, jump) {
   const previous = view.lru.previous[step - 1];
   const d = view.lru.distance[step - 1];
@@ -4698,6 +4782,7 @@ function playback() {
     show('expand-queues', left || right);
     put('expand-queues',expanded ? '收起页框' : '展开全部页框');
     $('expand-queues').setAttribute('aria-expanded',String(expanded));
+    showReason(view,row,context.views.raw,jump,choose);
     showDistance(view,step,r.a,r.b,jump);
   }
   function choose(id, at) {
@@ -4712,7 +4797,6 @@ function playback() {
     }
     put('play-mode', view.id === 'raw' ? '原始记录' : view.title + ' · 冷启动');
     put('play-total', `总缺页 ${number(log.small.loads.length)} → ${number(log.large.loads.length)}`);
-    explainEvent(view, jump);
     jump(at ?? log.firstCross ?? log.firstSplit ?? log.trace.ids.length);
   }
   function load(result, views, spec, resume) {
