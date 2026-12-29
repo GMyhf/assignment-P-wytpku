@@ -164,7 +164,10 @@ async function matrix() {
   await example('matrix');
   const r = await exported('matrix','--max','24');
   assert.equal(r.delta,75);
-  assert.equal(await text('#operation'),'读 B[7,7]');
+  assert.equal(r.evidence.positions.length,50);
+  assert.deepEqual(r.evidence.event,{page:1,smallLoad:128,largeLoad:128,eviction:242,revisit:243});
+  assert.equal(r.evidence.positions.at(-1),243);
+  assert.equal(await text('#operation'),'读 A[0,10]');
   await click('#stage-raw');
   assert.equal(await el('#goto').inputValue(),'433');
   assert.equal(await text('#operation'),'读 B[12,11]');
@@ -172,7 +175,8 @@ async function matrix() {
   await click('#switch-goal');
   await done();
   const fixed = await exported('matrix','--max','24','--keep-crossing');
-  assert.equal(fixed.evidence.event.page,69);
+  assert.deepEqual(fixed.evidence.event,{page:69,smallLoad:322,largeLoad:322,eviction:421,revisit:433});
+  assert.equal(fixed.evidence.positions.at(-1),433);
   assert.equal(fixed.evidence.positions.length,50);
   assert.equal(await text('#operation'),'读 B[12,11]');
   await click('#switch-goal');
