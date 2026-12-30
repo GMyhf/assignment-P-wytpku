@@ -29,7 +29,7 @@ export function lengthLabel({ floor, upper }) {
   return floor === upper ? `已证最短 ${floor} 项` : `最短长度在 [${floor}, ${upper}] 项内`;
 }
 
-export function extraLabel([low, high]) {
+function extraLabel([low, high]) {
   if (low === high) return low === 0 ? '保留原反超无需多留访问。' :
     `保留原反超恰好多留 ${low} 项。`;
   return `保留原反超至少多留 ${low} 项，至多多留 ${high} 项。`;

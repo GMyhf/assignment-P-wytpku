@@ -14,7 +14,7 @@ export function runSummary(log) {
   return `累计差为正共 ${starts.length} 段。第 ${starts[0]} 步首次反超，第 ${ends[0]+1} 步追平。${final}`;
 }
 
-export function describeSide(side) {
+function describeSide(side) {
   const action = side.hit ? '中' : side.evicted === null ? '缺' : '缺−' + side.evicted;
   return `${action} [${side.queue.join(' ')}] (${side.faults})`;
 }

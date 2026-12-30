@@ -2,7 +2,7 @@
 export const MAX_LENGTH = 100_000;
 export const MAX_CHARS = 2_000_000;
 export const MAX_CAPACITY = 128;
-export const MAX_PAGE = 4_294_967_295;
+const MAX_PAGE = 4_294_967_295;
 
 // Both front ends enforce the decoded length before a textarea can
 // normalize CRLF. Keep a BOM as whitespace, as for pasted input.

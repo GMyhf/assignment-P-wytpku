@@ -9,7 +9,7 @@ import { smallTree, selectPositions } from './direct.mjs';
 
 export const DEFAULT_SEARCH_LIMIT = 250_000;
 export const MAX_SEARCH_LIMIT = 2_000_000;
-export const MAX_GENERAL_DEPTH = 32;
+const MAX_GENERAL_DEPTH = 32;
 
 export function searchMeter(limit) {
   if (!Number.isInteger(limit) || limit < 0 || limit > MAX_SEARCH_LIMIT) {

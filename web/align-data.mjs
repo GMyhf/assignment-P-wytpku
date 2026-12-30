@@ -21,7 +21,7 @@ export function locate(rows,raw) {
   return rows[lo]?.raw === raw ? lo : -1;
 }
 
-export function eventTags(crossing) {
+function eventTags(crossing) {
   const tags = new Map();
   if (!crossing) return tags;
   const { smallLoad, largeLoad, eviction, revisit } = crossing;

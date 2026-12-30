@@ -1558,7 +1558,7 @@ function subsequence(trace, positions) {
   }
   return { ids, labels: trace.labels, positions };
 }
-return { MAX_LENGTH, MAX_CHARS, MAX_CAPACITY, MAX_PAGE, utf8Reader, encode, parseTrace, validateRange, subsequence };
+return { MAX_LENGTH, MAX_CHARS, MAX_CAPACITY, utf8Reader, encode, parseTrace, validateRange, subsequence };
 })();
 
 modules['src/replay.mjs'] = (() => {
@@ -2662,7 +2662,7 @@ function improve(log, candidate, meter, target = null) {
   const status = !proved ? candidate.status : floor === candidate.floor ? 'bound' : 'exact';
   return { positions, floor, status, stats: candidate.stats, search };
 }
-return { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, MAX_GENERAL_DEPTH, searchMeter, improve };
+return { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, searchMeter, improve };
 })();
 
 modules['src/analyze.mjs'] = (() => {
@@ -3538,7 +3538,7 @@ function* formatResult(result, steps = false) {
     }
   }
 }
-return { signed, runSummary, describeSide, formatSteps, certainty, summary, formatResult };
+return { signed, runSummary, formatSteps, certainty, summary, formatResult };
 })();
 
 modules['src/compare-format.mjs'] = (() => {
@@ -3634,7 +3634,7 @@ function* formatComparison({ free, fixed, comparison }, steps = false) {
     yield `利用试删余额联合删除，检查 ${local.references}/${local.limit} 个前缀位置，成功 ${local.improvements} 轮。`;
   }
 }
-return { methodNames, comparisonSummary, lengthLabel, extraLabel, formatComparison };
+return { methodNames, comparisonSummary, lengthLabel, formatComparison };
 })();
 
 modules['web/helpers.mjs'] = (() => {
@@ -4928,7 +4928,7 @@ function classify(views) {
   }
   return {rows,both,different,changed,event,tags};
 }
-return { alignPositions, locate, eventTags, faultCode, classify };
+return { alignPositions, locate, faultCode, classify };
 })();
 
 modules['web/alignment.mjs'] = (() => {
