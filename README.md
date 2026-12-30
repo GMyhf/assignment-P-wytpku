@@ -95,6 +95,7 @@ node cli.mjs examples/crossing.txt --compare --json | python3 tools/verify.py - 
 | 可执行检查 | 实测与范围 |
 |---|---|
 | `node --test tests/*.test.mjs`，`make verify` | 98 项 Node 与 20 项 Python 测试。含单页、全重复、十万次访问、最大页号、非法 UTF-8、连续逗号、预算中断和故意改坏的证据 |
+| `make check-examples` | 直接读取[示例表](examples/README.md)，逐行核对每条命令与预期输出，再独立复核 11 份双目标最短解和 1 份最终平局 |
 | `make bounds event-bounds` | 独立 C++ 状态搜索。通用下界按层 BFS 到 9 框、循环桶优先级搜索到 10 框。加入装入先后约束另测 |
 | `make census-audit census-sample` | [短串实验](experiments/results/census/README.md)的 26 格全量共 250,159,937 个异常容量对与页名模式组合，两个单目标的最短长度都与独立下标子集真值一致。自由目标有 2,820,412 条缩短了贪心解。另 5 格各等距抽取 100,000 条，分开汇报。此命令只重算统计和三个批段 |
 | `make workload-audit compare-replay` | [三批算法输入](experiments/results/refinements.md)的 3,976 条正差记录重新生成并回放。第三批 757 条中，直接从单目标推出的长度差有 520 条确定，首版比较 528 条，现版 531 条。比首版收紧 62 条，仍有 226 条未定 |
@@ -122,5 +123,5 @@ make ui
 - 删块和单删不可约的思想参考 [Zeller 与 Hildebrandt 的 ddmin](https://www.cs.purdue.edu/homes/xyzhang/spring07/Papers/delta-debugging.pdf#page=5)。这里改为双 FIFO 冷启动判定，增加原位约束、按长度搜索和双目标比较。栈距离原理见 [IBM 的栈距离资料](https://research.ibm.com/publications/efficient-stack-distance-computation-for-priority-replacement-policies)，树状数组见 [Fenwick，1994](https://onlinelibrary.wiley.com/doi/10.1002/spe.4380240306)。课内对应在[手推讲解](docs/walkthrough.md)。
 - 以上复用概念、事实和注明出处的经典页号例。程序、样例生成器和验证代码在本项目中编写，没有复制外部项目源码、课件、第三方数据集或图片。截图从本地程序产生。可选开发工具 Playwright 使用 Apache-2.0 许可，未打包进应用。仓库未授予额外开源许可，发布与许可选择由提交人决定。
 - **使用工具和分工。** 学生给出原题、任务约束、质量目标并授权自主完成。CacheScope 是准备任务时由 AI 提出的候选。OpenAI Codex 比较方向后选择本题，完成资料核对、算法推导、实现、测试、实验、反例分析、界面和文档。上述验证由 Codex 在本机执行。当前未把学生的独立复算、代码审阅或验收记为已完成。
-- **代表性判断均由 Codex 作出。** ① [矩阵乘法](docs/matrix.md)里，自由解把反超页从 69 换成 57。检查更多输入后增加保留原反超的目标。② [16 项反例](docs/walkthrough.md)的唯一最短解必须取回被贪心删去的命中，因此用它作首屏，展示回到完整输入搜索的必要性。③ [五叉堆反例](experiments/results/confirm/README.md)表明中间解可能有用，补上此候选并用新参数复验。项目所述改进相对于本仓库的明确基线，不声称学术首创。
+- **代表性判断均由 Codex 作出。** ① [矩阵乘法](docs/matrix.md)里，早期版本 `2b59c92` 的自由解在页 57 反超，现版同长解在页 1。两者都换掉了原来的页 69。此现象促成了保留原反超的目标。② [16 项反例](docs/walkthrough.md)的唯一最短解必须取回被贪心删去的命中，因此用它作首屏，展示回到完整输入搜索的必要性。③ [五叉堆反例](experiments/results/confirm/README.md)表明中间解可能有用，补上此候选并用新参数复验。项目所述改进相对于本仓库的明确基线，不声称学术首创。
 - **提交人仍需亲自做。** 重算第 5、8、12 步，核对 16 项穷举和一条自选输入，阅读 `reduce`、`improve`、`compareEvidence`，复查证明适用范围，独立解释为何区间未定，并据实际参与情况更新声明。

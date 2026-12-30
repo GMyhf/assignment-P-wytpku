@@ -148,7 +148,10 @@ third: build/workloads workload-audit
 	cmp experiments/results/third/comparison.csv build/third/comparison.csv
 	cmp experiments/results/third/refinement.csv build/third/refinement.csv
 
-.PHONY: verify
+.PHONY: verify check-examples
+check-examples:
+	python3 tests/example_table.py
+
 verify:
 	python3 -m unittest discover -s tests -p 'verify_test.py' -v
 	node cli.mjs examples/restore.txt --json | python3 tools/verify.py - --input examples/restore.txt --require-shortest

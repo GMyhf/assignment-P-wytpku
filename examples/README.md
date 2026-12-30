@@ -26,6 +26,8 @@ node cli.mjs examples/row.txt --max 32 --compare --json | python3 tools/verify.p
 
 最后两列的单位都是保留项数。每次短证据都重新冷启动，原始记录中的累计值不带入证据。最后一列的每对数在上述选项下都已证最短。这不保证任意输入的长度也都能确定。
 
+运行 `make check-examples` 或 `python3 tests/example_table.py` 可[逐行核对本表](../tests/example_table.py)。它先按本表的参数执行自由和双目标命令，再将双目标 JSON 交给 Python 独立核验。`tie` 在末步追平，严格核验预期返回 2，其余 11 份预期返回 0。
+
 ## 怎样观察差异
 
 - **前缀和总量**。`tie` 在[经典串](https://arxiv.org/pdf/1003.1336#page=3)后追加页 2，第 13 步回到平手。`two-turns` 中第 14 步已经有一个[无法配对的仅大侧缺页](../docs/bound.md)，累计差第 16 步才变正。
