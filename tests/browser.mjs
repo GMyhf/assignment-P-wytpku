@@ -45,7 +45,14 @@ async function shot(name) {
   if (!capture) return;
   mkdirSync(shotDir, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: join(shotDir, name+'.png'), animations: 'disabled' });
+  // Some panels extend below a laptop viewport. Keep their last row
+  // and the complete audit table in the exported teaching images.
+  const viewport = page.viewportSize();
+  const dialog = await el('dialog[open]').count() > 0;
+  if (name === 'audit') await size(viewport.width,1200);
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(()=>requestAnimationFrame(r))));
+  await page.screenshot({ path: join(shotDir, name+'.png'), fullPage: !dialog, animations: 'disabled' });
+  if (name === 'audit') await page.setViewportSize(viewport);
 }
 
 async function example(name) {
