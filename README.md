@@ -1,29 +1,126 @@
-# CacheScope
+# CacheScope · FIFO 扩容异常诊断器
 
-给 FIFO 多一个页框，怎么反而多缺一次页？输入非负整数页号，比较冷启动、等长页、全相联 FIFO 在不同容量下的总缺页数。命中不改变队列顺序。队列从旧到新显示，Δ 等于大容量累计缺页减去小容量累计缺页。
+**多一个页框，为什么反而多缺一次页？** 把访问记录交给 CacheScope，可以并排看两条 FIFO 队列，找到第一次分岔，抽出一份能从空队列重放的短证据。还可以追问，缩短以后，大队列是在**同一页、同一次访问**上首次反超吗？
 
-下载或解压后双击 [CacheScope.html](CacheScope.html)，在现代浏览器本地打开。示例、分析代码和样式都在该文件里。试着打开“对照删法”，点“核查 65,536 种保留方式”，确认为什么唯一的 12 项解要取回原第 6 项。然后切换到“实验 · 矩阵乘法”。
+[打开离线文件](CacheScope.html) · [12 份示例与预期结果](examples/README.md) · [从第 8 步手算](docs/walkthrough.md) · [独立核验](docs/verify.md) · [复现实验](experiments/README.md)
 
-也可在本目录用 Node.js 20 或更高版本运行，无须安装第三方模块。修改 `src/` 或 `web/` 后，用 `node tools/pack.mjs` 重建 HTML。
+![默认例。16 项删到 15 项后单删全部失败，回到原记录可找到 12 项最短解](docs/images/diagnosis.png)
+
+## 1　使用场景和判断标准
+
+面向学习队列、缓存替换和虚拟内存的学生。总缺页数能告诉你哪一侧缺得更多。想知道某一页何时离开队列，或把一条上万步的反例带到课堂上手推，还得找回两次执行的历史。
+
+本项目只模拟**等长页、全相联、初始为空**的 FIFO。缺页时装入，满了先淘汰最早装入的页，命中不调序。对容量 $a<b$，定义累计差 $\Delta_t=F_b(t)-F_a(t)$，其中 $F_c(t)$ 是容量 $c$ 在前 $t$ 次访问中的缺页数。只有整条记录的 $\Delta_n>0$ 才报告扩容异常。短暂反超又追平也可以回放，但不提取证据。
+
+- 自动比较扫描范围内所有容量对，先选最终正差最大的一对，平局依次选跨度更小、小容量更小的。也可手动指定。给定容量后，缩减过程中不再换对。
+- **自由复现**只要求保留正差。**保留原反超**还要让原记录首次反超的页在同一原位重访，保留它此前在两侧最近装入和被大侧逐出的原位，并让这次重访恰好在新轨迹末步首次反超。
+- 两种目标都只允许按原次序取子序列，不要求连续。命中、淘汰和缺页数全部重新计算。输出保留的原下标，支持按原位对齐、逐步回放、查看全程差值和导出 JSON。
+
+## 2　打开和运行
+
+**最快的方法**是将仓库下载并解压，双击 `CacheScope.html`，用近期桌面版 Chrome 打开。代码、样式和示例都在一个文件里。无需本地服务器、联网、账号或安装依赖。在代码托管页上点击文件名通常只会看到源码，需在本地打开。排查导入和网页回放问题可看页面右上角“使用说明”。
+
+**命令行**在仓库根目录执行。需要 Node.js 20 或更高版本，只用内置模块，不用 `npm install`。
 
 ```sh
 node cli.mjs examples/classic.txt --steps
-node cli.mjs examples/restore.txt --steps
-node cli.mjs examples/matrix.txt --max 24
-node cli.mjs examples/tie.txt --pair 3 4
+node cli.mjs examples/restore.txt
+node cli.mjs examples/row.txt --max 32 --compare
 node --test tests/*.test.mjs
 ```
 
-经典样例的 3、4 框缺页数为 9、10。第 5 步命中结果第一次不同，第 8 步第一次只有 4 框缺页，第 12 步其累计缺页第一次更多。追加页 2 会打平，说明正差前缀不足以判断整条记录。
+第一条应看到 FIFO 3→4 框缺页 **9→10**，LRU **10→8**。第二条给出贪心 15 项和最短 12 项。第三条应得到 66 项与 74 项，两种最短长度相差 8 项。
 
-经典现象及序列见 [Bélády 等的论文条目](https://research.ibm.com/publications/an-anomaly-in-space-time-characteristics-of-certain-programs-running-in-a-paging-machine) 和 [Fornai 与 Iványi 第 2 节](https://arxiv.org/pdf/1003.1336#page=3)。实现和测试由 OpenAI Codex 按学生给出的任务与课程要求生成及执行，学生复核待完成。
+| 输入或选项 | 约定 |
+|---|---|
+| 文件名或 `-` | UTF-8 文本或标准输入。十进制页号 0…4294967295，用空白或中英文逗号分隔。1…100000 次访问，解码后不超过 2000000 个 UTF-16 码元 |
+| `--max K` | 扫描 1 到 K 框，K 在 2…128。CLI 默认 8，单独指定容量对时至少覆盖大容量。网页自定义记录默认 32，手改设置优先 |
+| `--pair A B` | 固定一对，1 ≤ A < B ≤ K。未检出正差时仍能观察队列 |
+| `--steps` 或 `--json` | 逐步回放或完整结构化报告。短文本摘要会省略长列表，原下标和步号从 1 开始 |
+| `--keep-crossing` 或 `--compare` | 单独保留原反超，或在同一对容量上比较两个目标。省略则自由复现 |
+| `--limit N` | 一份试删预算按重放访问项计，默认 200 万，最多 2000 万 |
+| `--search N` | 一份搜索预算按状态、原位和匹配试探计，默认 25 万，最多 200 万 |
 
-### 为什么已经最短
+两种预算均可设为 0。基本扫描、无损跳过本次轨迹双命中的初始删减和最终核验仍会运行。双目标比较最多合计六份试删、三份搜索预算。**相同选项下，比较模式允许的总工作量更大。** 运行 `node cli.mjs --help` 查看简明用法。导出文件包含完整输入，请留意数据隐私。
 
-[长度下界与达到下界的构造](docs/bound.md)解释了 3→4 为什么至少要 12 次访问，也讨论了 4→6 等非相邻容量对。若有 C++17 编译器、Make 和 diff，可以运行 `make bounds`。它用独立的图搜索重新计算小容量答案，并逐行对比已保存的结果。
+## 3　两分钟演示
 
-### 从原记录取出证据
+| 时间 | 动作 | 检查点 |
+|---|---|---|
+| 0:00–0:25 | 保持默认的“反例 · 被删掉的命中”，点“原第 6 项”，再点“查看证据第 4 步” | 页 3 在原记录两侧命中。证据删掉了原第 3 项，这里变成两侧冷缺页。[原位对照](docs/images/recovered.png) |
+| 0:25–0:55 | 点“对照删法”，再点“核查 65,536 种保留方式” | 15 种单删均失败，在这 15 项内穷举也只能保留全部。回到原 16 项只有一个 12 项最短解。[完整核验表](docs/images/audit.png) |
+| 0:55–1:20 | 关闭窗口，选“取舍 · 保留原来的反超”，点“比较两种目标” | 自由 12 项，反超改在页 5。固定页 6 的原事件恰好多留 3 项。[比较结果](docs/images/two-goals.png) |
+| 1:20–2:00 | 用“导入文本”读入 [row.txt](examples/row.txt)，再比较、对齐原下标 | 这是网页没有内嵌的 2622 项矩阵转置访问。30→31 框缺页 382→394。自由证据在原第 424 项反超，固定证据保留第 1040 项 |
 
-[为什么要回到完整输入](docs/search.md) · [核验 JSON](docs/verify.md) · [C++ 矩阵访问实验](docs/matrix.md)
+![实际导入 row.txt 后，两份证据分别保留 66 和 74 项。下方显示固定证据的最后一步](docs/images/imported.png)
 
-`node cli.mjs examples/trap.txt --steps` 会在同一容量对上重新从空队列运行删减后的子序列，原下标从 1 开始。缩减器尝试成块保留、成块删除和逐项删除，思路参考 [Zeller 与 Hildebrandt 的 ddmin](https://www.cs.purdue.edu/homes/xyzhang/spring07/Papers/delta-debugging.pdf#page=5)。`--limit 0 --search 0` 可观察停止试删后的验证状态。
+另一个课堂入口是“经典 · 3 框与 4 框”。输入 `1 2 3 4 1 2 5 1 2 3 4 5`。依次跳到第 5、8、12 步，分别是首次命中结果不同、首次仅大侧缺页、累计差首次为正。[第 8 步的装入与逐出](docs/images/split.png)可以按步号回查。切到“实验 · 矩阵乘法”，选原始记录，点“全程 Δ”，[看 19 段正差](docs/images/history.png)。第 433 步首次转正，到第 454 步追平，从第 4908 步起才一直为正。
+
+## 4　课程知识与核心设计
+
+先读[带数字的推导](docs/walkthrough.md)，再沿 [analyze](src/analyze.mjs) 进入各个函数。设 $n$ 次访问，$u$ 种页，扫描上限 $K$，有 $p$ 对异常容量。
+
+| 步骤 | 实现与选择 | 代价 |
+|---|---|---|
+| 扫描所有容量 | [映射表离散化](src/input.mjs)保留原页号。[环形队列和驻留标记](src/fifo.mjs)让单次访问只需常数次查询和修改 | FIFO 扫描与配对排序共 $O(nK+K^2+p\log(p+1))$ 时间。含输入共 $O(n+u+K+p)$ 空间 |
+| 随机跳转 | [缺页前缀和装入流](src/replay.mjs)记录累计缺页数和每次装入的位置。容量 $c$ 的队列恰为最近 $c$ 次装入。[装入前驱](src/residence.mjs)按页回看命中前的状态 | 储存轨迹和索引用 $O(n+u+a+b)$ 空间，定位装入与逐出用 $O(1)$，列出两条队列用 $O(a+b)$ 时间 |
+| 校准 LRU | [树状数组](src/lru.mjs)只标记每页最后出现的位置。重访时用前缀和求中间不同页数 $d$。LRU 在 $d<c$ 时命中，FIFO 命中不重排，不能套用 | 全部容量共 $O(n\log(n+1)+K)$ 时间，$O(n+u+K)$ 空间 |
+| 找短证据 | [贪心删减](src/reduce.mjs)从首次正差前缀去双命中，尝试分块和逐项删除。每次成功后重查前面的位置。[长度搜索](src/search.mjs)回到完整输入，按长度从小到大找 | 不限预算时，逐项试删最坏可达 $O(n^3)$ 时间，精确搜索有组合爆炸风险。[各项计费与空间界](docs/search.md) |
+| 比较目标 | [双目标求解](src/compare-goals.mjs)共享合法候选，利用[装入间隔](docs/gap.md)抬高下界，按剩余额度尝试[联合删除](docs/local.md) | 若最短长度各在 $[l_f,u_f]$、$[l_c,u_c]$，固定减自由的差在 $[\max(0,l_c-u_f),u_c-l_f]$ |
+
+**为什么不能只删？** 对照主例，贪心删去的双命中在当前历史下无影响。改删它前面的访问，它却成了必需的第一次装入。程序只把贪心长度当上界。它从原记录尝试具体下标回溯，或先列出双队列可能的命中和淘汰次序，再按出现表绑定页号和下标。候选必须从空队列重新验证。搜索中断时只使用完整排除过的长度。
+
+**什么时候能写“最短”？** 在当前模型中，容量满足 $b<2a-1$ 才有可能异常。令 $d=b-a$。可行容量下任意异常记录的长度至少为 $2b+4+\max(0,2d+1-a)$，3→4 时为 12。达到这个界即证最短。更长的解还可用输入条件或完整搜索排除更短解。[下界证明、取等构造和独立 C++ 图搜索](docs/bound.md)与[固定目标的条件](docs/crossing.md)分开陈述。
+
+| JSON 标签 | 可以声称什么 |
+|---|---|
+| `bound` | 已达通用下界 |
+| `exact` | 给定输入和目标下已证最短，可能长于通用下界 |
+| `single` | 逐项单删都失败，仍可能存在更短解 |
+| `partial` | 当前证据已重放有效，最后一轮单删检查未完成 |
+
+网页和 CLI 共用 `src/`。`web/` 负责展示和 Worker 调度，`tools/` 包含打包及 Python 核验，`tests/` 保留独立实现。修改源码、内置输入或界面后执行 `node tools/pack.mjs`，用 `node tools/pack.mjs --check` 检验离线文件。
+
+## 5　怎样验证
+
+在项目根目录，以下两条只多用 Python 3.10+ 标准库。第一条穷举主例，第二条核对同一输入的两个最短目标。网页也能导出 JSON，替换 `-` 为报告路径即可检查自己的结果。
+
+```sh
+node cli.mjs examples/restore.txt --json | python3 tools/verify.py - --input examples/restore.txt --require-shortest
+node cli.mjs examples/crossing.txt --compare --json | python3 tools/verify.py - --input examples/crossing.txt --require-shortest
+```
+
+检查通过返回 0，数据不符返回 1。开启 `--require-shortest` 后若无正差、解可缩短或无法独立确认最短，则返回 2。20 项以内直接枚举所有下标子集。较长记录依靠独立重放、下界证明及有限的组合枚举。详见[核验范围](docs/verify.md)。
+
+| 可执行检查 | 实测与范围 |
+|---|---|
+| `node --test tests/*.test.mjs`，`make verify` | 98 项 Node 与 20 项 Python 测试。含单页、全重复、十万次访问、最大页号、非法 UTF-8、连续逗号、预算中断和故意改坏的证据 |
+| `make bounds event-bounds` | 独立 C++ 状态搜索。通用下界按层 BFS 到 9 框、循环桶优先级搜索到 10 框。加入装入先后约束另测 |
+| `make census-audit census-sample` | [短串实验](experiments/results/census/README.md)的 26 格全量共 250,159,937 个异常容量对与页名模式组合，两个单目标的最短长度都与独立下标子集真值一致。自由目标有 2,820,412 条缩短了贪心解。另 5 格各等距抽取 100,000 条，分开汇报。此命令只重算统计和三个批段 |
+| `make workload-audit compare-replay` | [三批算法输入](experiments/results/refinements.md)的 3,976 条正差记录重新生成并回放。第三批 757 条中，直接从单目标推出的长度差有 520 条确定，首版比较 528 条，现版 531 条。比首版收紧 62 条，仍有 226 条未定 |
+| `make ui`，`make screenshots` | 断网 Chrome 实测自定义导入、导出与 CLI 一致、手动选择、十万步中的瞬时正差、不同宽度和无 Worker 降级。截图写到 `build/screens/` |
+
+**计时也有反例。** 在 Apple M5、24 GiB 的本机，2 轮预热后测 10 轮。第三批 757 条先各求出两份单目标解，只计之后的比较阶段。每轮合计中位数从 5983 毫秒（5951–6016）降到 3970 毫秒（3891–4145）。按单条的配对时间差中位数看，526 条更慢。主要收益来自少数较费时的输入。[分组、负例与网页实测](experiments/results/time/README.md)给出统计口径和波动。
+
+格式、种子、原始数据与所有复核入口见[实验索引](experiments/README.md)。C++ 实验需要 C++17 编译器、Make 和常见 Unix 命令。命令行、网页和日常 Node 测试不依赖它们。本项目在 macOS 27.2.1、Node.js 26.3.0、Python 3.14.4、Apple clang 21、GNU Make 3.81 上检查。仅浏览器自动化另需 Playwright 和本机 Chrome，可在自己的开发副本选择安装。若 Chrome 不在默认位置，环境变量 `CACHESCOPE_BROWSER` 可指向可执行文件。
+
+```sh
+npm install --no-save --package-lock=false playwright@1.62.1
+make ui
+```
+
+## 6　边界与改进
+
+- **没有保证所有输入都能求出最短。** 例如 `node cli.mjs examples/budget.txt --pair 48 70` 得到 145 项，区间 [144,145]。增加 `--search 2000000` 才在这条自由求解路线达到 144。一般抽象搜索限深 32，理论取等层和规模小的直接回溯另行处理。
+- **保留原事件仍不等于整条执行等价。** 未限制其他页的顺序、后续变化或第一次反超能维持多久。用[全程图](docs/history.md)核对原始轨迹。
+- **长记录的区间可能很宽。** [移动热点反例](experiments/results/third/README.md)的额外长度只缩到 [4,938]。进一步工作可为间隔较长、重复页较多的情形设计更强的必要条件，并用新参数复验收益和额外开销。
+- 算法工作负载记录逻辑数组访问，另有人工控制组。没有测操作系统的真实缺页率、硬件缓存或学生节省的时间。网页既不上传数据也不持久化进度，刷新前需自行导出。
+
+## 7　来源、复用与 AI 协作
+
+- FIFO 异常和容量条件来自 [Bélády、Nelson、Shedler，1969](https://research.ibm.com/publications/an-anomaly-in-space-time-characteristics-of-certain-programs-running-in-a-paging-machine)。经典 12 项序列与术语参照 [Fornai 与 Iványi，第 2 节](https://arxiv.org/pdf/1003.1336#page=3)。[libCacheSim](https://github.com/1a1a11a/libCacheSim) 仅用于了解多容量重放场景，未拿它作性能基线。
+- 删块和单删不可约的思想参考 [Zeller 与 Hildebrandt 的 ddmin](https://www.cs.purdue.edu/homes/xyzhang/spring07/Papers/delta-debugging.pdf#page=5)。这里改为双 FIFO 冷启动判定，增加原位约束、按长度搜索和双目标比较。栈距离原理见 [IBM 的栈距离资料](https://research.ibm.com/publications/efficient-stack-distance-computation-for-priority-replacement-policies)，树状数组见 [Fenwick，1994](https://onlinelibrary.wiley.com/doi/10.1002/spe.4380240306)。课内对应在[手推讲解](docs/walkthrough.md)。
+- 以上复用概念、事实和注明出处的经典页号例。程序、样例生成器和验证代码在本项目中编写，没有复制外部项目源码、课件、第三方数据集或图片。截图从本地程序产生。可选开发工具 Playwright 使用 Apache-2.0 许可，未打包进应用。仓库未授予额外开源许可，发布与许可选择由提交人决定。
+- **使用工具和分工。** 学生给出原题、任务约束、质量目标并授权自主完成。CacheScope 是准备任务时由 AI 提出的候选。OpenAI Codex 比较方向后选择本题，完成资料核对、算法推导、实现、测试、实验、反例分析、界面和文档。上述验证由 Codex 在本机执行。当前未把学生的独立复算、代码审阅或验收记为已完成。
+- **代表性判断均由 Codex 作出。** ① [矩阵乘法](docs/matrix.md)里，自由解把反超页从 69 换成 57。检查更多输入后增加保留原反超的目标。② [16 项反例](docs/walkthrough.md)的唯一最短解必须取回被贪心删去的命中，因此用它作首屏，展示回到完整输入搜索的必要性。③ [五叉堆反例](experiments/results/confirm/README.md)表明中间解可能有用，补上此候选并用新参数复验。项目所述改进相对于本仓库的明确基线，不声称学术首创。
+- **提交人仍需亲自做。** 重算第 5、8、12 步，核对 16 项穷举和一条自选输入，阅读 `reduce`、`improve`、`compareEvidence`，复查证明适用范围，独立解释为何区间未定，并据实际参与情况更新声明。
